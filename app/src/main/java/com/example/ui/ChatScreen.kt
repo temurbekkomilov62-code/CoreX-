@@ -17,10 +17,14 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -104,8 +108,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -1455,8 +1462,27 @@ private fun ChatComposer(
     onStopGeneration: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val borderBrush = if (isGenerating || isListening) {
-        Brush.linearGradient(CoreXBrandTokens.sparkGradient)
+    var isFocused by remember { mutableStateOf(false) }
+    val activeHalo = isGenerating || isListening || isFocused
+    val haloTransition = rememberInfiniteTransition(label = "ComposerHalo2027")
+    val haloSweep by haloTransition.animateFloat(
+        initialValue = -0.3f,
+        targetValue = 1.3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (isGenerating || isListening) 1800 else 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ComposerSweep"
+    )
+
+    val borderBrush = if (activeHalo) {
+        Brush.linearGradient(
+            colors = CoreXBrandTokens.sparkGradient.map {
+                it.copy(alpha = if (isGenerating || isListening) 0.92f else 0.65f)
+            },
+            start = Offset(haloSweep * 320f, 0f),
+            end = Offset(haloSweep * 320f + 280f, 160f)
+        )
     } else {
         Brush.linearGradient(
             listOf(
@@ -1469,9 +1495,9 @@ private fun ChatComposer(
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(if (isGenerating || isListening) 1.5.dp else 1.dp, borderBrush),
-        tonalElevation = 3.dp,
-        shadowElevation = 2.dp,
+        border = BorderStroke(if (activeHalo) 1.5.dp else 1.dp, borderBrush),
+        tonalElevation = if (activeHalo) 5.dp else 2.dp,
+        shadowElevation = if (activeHalo) 6.dp else 2.dp,
         modifier = modifier
     ) {
         Column(
@@ -1600,6 +1626,7 @@ private fun ChatComposer(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { isFocused = it.isFocused }
                     .testTag("chat_composer_input")
             )
 
@@ -1700,30 +1727,43 @@ private fun ChatComposer(
                         val canSend = text.isNotBlank() ||
                             !pendingImagePath.isNullOrBlank() ||
                             pendingAttachment != null
+                        val sendScale by animateFloatAsState(
+                            targetValue = if (canSend) 1.05f else 0.94f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                            label = "SendBtnScale"
+                        )
                         IconButton(
                             onClick = onSendClick,
                             enabled = canSend,
-                            modifier = Modifier.testTag("send_message_button")
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (canSend) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = sendScale
+                                    scaleY = sendScale
                                 }
+                                .testTag("send_message_button")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (canSend) {
+                                            Modifier.background(CoreXBrandTokens.ctaBrush())
+                                        } else {
+                                            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Send,
                                     contentDescription = stringResource(R.string.action_send),
                                     tint = if (canSend) {
-                                        MaterialTheme.colorScheme.onPrimary
+                                        Color.White
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                    modifier = Modifier
-                                        .padding(8.dp)
-                                        .size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

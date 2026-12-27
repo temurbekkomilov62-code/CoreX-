@@ -1,14 +1,26 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,11 +32,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
@@ -47,6 +61,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,14 +69,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ProjectEntity
+import com.example.ui.theme.SparkCyan
+import com.example.ui.theme.SparkTeal
+import com.example.ui.theme.SparkTerracotta
+import com.example.ui.theme.SparkViolet
+import kotlinx.coroutines.delay
 
 private enum class WelcomeFocus(
     val label: String,
@@ -189,6 +214,25 @@ fun EmptyWelcomeView(
     modifier: Modifier = Modifier
 ) {
     var selectedFocus by remember { mutableStateOf(WelcomeFocus.ALL) }
+    var visibleHero by remember { mutableStateOf(false) }
+    var visibleGrid by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        visibleHero = true
+        delay(80)
+        visibleGrid = true
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "WelcomeHalo")
+    val haloBreath by pulseTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "HaloBreath"
+    )
 
     val visiblePrompts = remember(selectedFocus) {
         if (selectedFocus == WelcomeFocus.ALL) {
@@ -201,10 +245,27 @@ fun EmptyWelcomeView(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
+            .drawBehind {
+                // Soft Gemini/Perplexity ambient aura behind top hero
+                val auraCenter = Offset(size.width * 0.5f, 130.dp.toPx())
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            SparkCyan.copy(alpha = 0.11f * haloBreath),
+                            SparkViolet.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        center = auraCenter,
+                        radius = size.width * 0.65f
+                    ),
+                    radius = size.width * 0.65f,
+                    center = auraCenter
+                )
+            }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Active Provider & Tools Pill Row (Screenshot 3 style)
+        // Active Provider & Tools Pill Row (Perplexity / Gemini 2027 header pills)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -212,8 +273,16 @@ fun EmptyWelcomeView(
             if (activeModelLabel.isNotBlank()) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(
+                                SparkCyan.copy(alpha = 0.35f),
+                                SparkViolet.copy(alpha = 0.35f)
+                            )
+                        )
+                    ),
                     onClick = onOpenProvidersClick,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -222,16 +291,16 @@ fun EmptyWelcomeView(
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(15.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(SparkTeal)
                         )
                         Text(
-                            text = "Rejim: $activeModelLabel",
+                            text = activeModelLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -272,125 +341,159 @@ fun EmptyWelcomeView(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // CoreX Centered Signature Orb
-        CoreXOrbCanvas(orbSize = 132.dp)
+        AnimatedVisibility(
+            visible = visibleHero,
+            enter = fadeIn(tween(360)) + slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) { -it / 4 }
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CoreXOrbCanvas(orbSize = 134.dp)
 
-        Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-        val greetingTitle = activeProject?.takeIf { !it.isBuiltIn }?.name
-            ?: "Nimani bilmoqchisiz?"
-        Text(
-            text = greetingTitle,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+                val greetingTitle = activeProject?.takeIf { !it.isBuiltIn }?.name
+                    ?: "Nimani bilmoqchisiz?"
+                val headlineStyle: TextStyle = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.onSurface,
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.tertiary
+                        )
+                    )
+                )
+                Text(
+                    text = greetingTitle,
+                    style = headlineStyle,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-        Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = activeProject?.takeIf { !it.isBuiltIn }?.description
-                ?: "Qidiruv, kod, tahlil, rasm, fayl va ilova amallari — barchasi bir joyda",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 2
-        )
+                Text(
+                    text = activeProject?.takeIf { !it.isBuiltIn }?.description
+                        ?: "Qidiruv, kod, tahlil, rasm, fayl, video va ilova amallari — barchasi bir joyda",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Daily Smart Briefing Card (Screenshot 3 style)
+        // Daily Smart Briefing Card (Editorial Claude-inspired strip)
         Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_daily_briefing_card")
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(74.dp)
+                        .padding(vertical = 12.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(SparkTerracotta, SparkViolet)))
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WbSunny,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WbSunny,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Kunlik brifing • $morningBriefingTime",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                Text(
+                                    text = if (latestBriefingText.isBlank()) {
+                                        "Ob-havo, Taqvim, Gmail va rejalar"
+                                    } else {
+                                        "Bugungi xulosa tayyor"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Column {
-                            Text(
-                                text = "Kunlik brifing • $morningBriefingTime",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                            Text(
-                                text = if (latestBriefingText.isBlank()) {
-                                    "Ob-havo, Taqvim, Gmail va rejalar"
-                                } else {
-                                    "Bugungi xulosa tayyor"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+
+                        OutlinedButton(
+                            onClick = onRefreshBriefing,
+                            enabled = !isBriefingLoading,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("refresh_briefing_button")
+                        ) {
+                            if (isBriefingLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Yangilash")
                         }
                     }
 
-                    OutlinedButton(
-                        onClick = onRefreshBriefing,
-                        enabled = !isBriefingLoading,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("refresh_briefing_button")
-                    ) {
-                        if (isBriefingLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Yangilash")
+                    if (latestBriefingText.isNotBlank()) {
+                        Text(
+                            text = latestBriefingText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 5,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                }
-
-                if (latestBriefingText.isNotBlank()) {
-                    Text(
-                        text = latestBriefingText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Focus Mode Chips
+        // Perplexity-inspired Focus Mode Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,48 +531,58 @@ fun EmptyWelcomeView(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        AnimatedContent(
-            targetState = visiblePrompts,
-            transitionSpec = {
-                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-            },
-            label = "StarterPromptsTransition"
-        ) { items ->
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val twoColumns = maxWidth >= 340.dp
-                if (twoColumns) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items.chunked(2).forEachIndexed { rowIdx, rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                rowItems.forEachIndexed { colIdx, item ->
-                                    val globalIdx = rowIdx * 2 + colIdx
-                                    StarterBentoCard(
-                                        item = item,
-                                        onClick = { onStarterClick(item.prompt) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("starter_card_$globalIdx")
-                                    )
-                                }
-                                if (rowItems.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
+        AnimatedVisibility(
+            visible = visibleGrid,
+            enter = fadeIn(tween(380)) + slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) { it / 4 }
+        ) {
+            AnimatedContent(
+                targetState = visiblePrompts,
+                transitionSpec = {
+                    fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                },
+                label = "StarterPromptsTransition"
+            ) { items ->
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val twoColumns = maxWidth >= 340.dp
+                    if (twoColumns) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items.chunked(2).forEachIndexed { rowIdx, rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    rowItems.forEachIndexed { colIdx, item ->
+                                        val globalIdx = rowIdx * 2 + colIdx
+                                        StarterBentoCard(
+                                            item = item,
+                                            onClick = { onStarterClick(item.prompt) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("starter_card_$globalIdx")
+                                        )
+                                    }
+                                    if (rowItems.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items.forEachIndexed { idx, item ->
-                            StarterBentoCard(
-                                item = item,
-                                onClick = { onStarterClick(item.prompt) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("starter_card_$idx")
-                            )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items.forEachIndexed { idx, item ->
+                                StarterBentoCard(
+                                    item = item,
+                                    onClick = { onStarterClick(item.prompt) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("starter_card_$idx")
+                                )
+                            }
                         }
                     }
                 }
@@ -487,35 +600,71 @@ private fun StarterBentoCard(
     modifier: Modifier = Modifier
 ) {
     val accent = item.accentTint()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.965f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "BentoPressScale"
+    )
+
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                listOf(
+                    accent.copy(alpha = 0.28f),
+                    MaterialTheme.colorScheme.outlineVariant
+                )
+            )
+        ),
         tonalElevation = 1.dp,
         modifier = modifier
-            .heightIn(min = 108.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .heightIn(min = 112.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Icon(
-                    imageVector = item.icon,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(15.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),

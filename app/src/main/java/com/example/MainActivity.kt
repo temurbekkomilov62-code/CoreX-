@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
@@ -17,11 +18,13 @@ import com.example.data.ThemePreference
 import com.example.data.UserSettings
 import com.example.firebase.AuthScreen
 import com.example.firebase.authStateFlow
+import com.example.firebase.isFirebaseConfigured
 import com.example.ui.ChatScreen
 import com.example.ui.ChatViewModel
 import com.example.ui.theme.ZiyoTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,13 +36,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val container = AppContainer(applicationContext)
+        val firebaseReady = isFirebaseConfigured(applicationContext)
 
         setContent {
             val settings by container.preferencesRepository.settings.collectAsStateWithLifecycle(
                 initialValue = UserSettings()
             )
-            val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
-                initialValue = Firebase.auth.currentUser
+            val authFlow = remember(firebaseReady) {
+                if (firebaseReady) Firebase.auth.authStateFlow() else flowOf(null)
+            }
+            val currentUser by authFlow.collectAsStateWithLifecycle(
+                initialValue = if (firebaseReady) Firebase.auth.currentUser else null
             )
 
             val darkTheme = when (settings.theme) {
