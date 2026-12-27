@@ -1121,9 +1121,127 @@ class ExternalApiEngine(
             ),
             JsonToolSpec(
                 "screen_global_action",
-                "Performs system navigation: back, home, recents, or notifications.",
-                objSchema(mapOf("action" to enumStr(listOf("back", "home", "recents", "notifications"), "Global action")), listOf("action"))
+                "Performs system navigation: back, home, recents, notifications, quick_settings, or screenshot.",
+                objSchema(mapOf("action" to enumStr(listOf("back", "home", "recents", "notifications", "quick_settings", "screenshot"), "Global action")), listOf("action"))
             ),
+            JsonToolSpec(
+                "screen_long_press",
+                "Long-presses an element on screen by index, text, or coordinates.",
+                objSchema(
+                    mapOf(
+                        "index" to integer("Optional element index"),
+                        "text" to str("Optional text"),
+                        "x" to integer("Optional X"),
+                        "y" to integer("Optional Y"),
+                        "durationMs" to integer("Duration in ms")
+                    )
+                )
+            ),
+            JsonToolSpec(
+                "screen_swipe_coords",
+                "Performs a custom swipe/drag gesture from (x1,y1) to (x2,y2).",
+                objSchema(
+                    mapOf(
+                        "x1" to integer("Start X"),
+                        "y1" to integer("Start Y"),
+                        "x2" to integer("End X"),
+                        "y2" to integer("End Y"),
+                        "durationMs" to integer("Duration in ms")
+                    ),
+                    listOf("x1", "y1", "x2", "y2")
+                )
+            ),
+            JsonToolSpec(
+                "screen_wait_for_text",
+                "Polls screen until text appears (up to timeoutMs).",
+                objSchema(
+                    mapOf("query" to str("Text to wait for"), "timeoutMs" to integer("Timeout ms")),
+                    listOf("query")
+                )
+            ),
+            JsonToolSpec(
+                "screen_run_macro",
+                "Runs a multi-step Ultron/SkyDive pilot sequence from JSON array of steps (click, long_press, type, scroll, wait_for, global, delay).",
+                objSchema(mapOf("stepsJson" to str("JSON array of steps")), listOf("stepsJson"))
+            ),
+            JsonToolSpec("mcp_list_servers", "Lists saved remote OpenJarvis MCP servers.", objSchema(emptyMap())),
+            JsonToolSpec(
+                "mcp_list_tools",
+                "Discovers tools from a saved remote MCP server via JSON-RPC tools/list.",
+                objSchema(mapOf("serverName" to str("Saved MCP server name")), listOf("serverName"))
+            ),
+            JsonToolSpec(
+                "mcp_call_tool",
+                "Calls a remote tool on a saved MCP server via JSON-RPC tools/call.",
+                objSchema(
+                    mapOf(
+                        "serverName" to str("Saved MCP server name"),
+                        "toolName" to str("Remote MCP tool name"),
+                        "argumentsJson" to str("JSON arguments string")
+                    ),
+                    listOf("serverName", "toolName")
+                )
+            ),
+            JsonToolSpec("jarvis_trace_analytics", "Returns OpenJarvis tool telemetry analytics.", objSchema(emptyMap())),
+            JsonToolSpec(
+                "jarvis_optimize_spec",
+                "Returns OpenJarvis spec-search optimization advice for a goal.",
+                objSchema(mapOf("goal" to str("Workflow goal")), listOf("goal"))
+            ),
+            JsonToolSpec(
+                "calculate_math",
+                "Evaluates math expressions accurately in Kotlin.",
+                objSchema(mapOf("expression" to str("Math expression")), listOf("expression"))
+            ),
+            JsonToolSpec(
+                "convert_units",
+                "Converts length, mass, temperature, data, time, speed, or area units.",
+                objSchema(
+                    mapOf(
+                        "value" to str("Numeric value"),
+                        "fromUnit" to str("Source unit"),
+                        "toUnit" to str("Target unit")
+                    ),
+                    listOf("value", "fromUnit", "toUnit")
+                )
+            ),
+            JsonToolSpec(
+                "text_dev_utility",
+                "Runs sha256, md5, base64_encode, base64_decode, uuid, json_format, word_count, or stats.",
+                objSchema(
+                    mapOf(
+                        "operation" to enumStr(listOf("sha256", "md5", "base64_encode", "base64_decode", "uuid", "json_format", "word_count", "stats"), "Operation"),
+                        "input" to str("Input text or data")
+                    ),
+                    listOf("operation", "input")
+                )
+            ),
+            JsonToolSpec("workspace_list_files", "Lists files inside the local sandboxed agent workspace.", objSchema(mapOf("subDir" to str("Optional subdir")))),
+            JsonToolSpec("workspace_read_file", "Reads a file from the local agent workspace.", objSchema(mapOf("path" to str("Relative path")), listOf("path"))),
+            JsonToolSpec(
+                "workspace_write_file",
+                "Writes or appends a file in the local agent workspace.",
+                objSchema(
+                    mapOf("path" to str("Relative path"), "content" to str("Content"), "append" to bool("Append mode")),
+                    listOf("path", "content")
+                )
+            ),
+            JsonToolSpec("workspace_delete_file", "Deletes a file from the local agent workspace.", objSchema(mapOf("path" to str("Relative path")), listOf("path"))),
+            JsonToolSpec("workspace_search", "Searches files in the local agent workspace.", objSchema(mapOf("query" to str("Search query")), listOf("query"))),
+            JsonToolSpec(
+                "http_request",
+                "Runs a safe HTTP/HTTPS API request (GET/POST/PUT/PATCH/DELETE).",
+                objSchema(
+                    mapOf(
+                        "url" to str("Full http/https URL"),
+                        "method" to enumStr(listOf("GET", "POST", "PUT", "PATCH", "DELETE"), "Method"),
+                        "body" to str("Optional JSON body"),
+                        "headersJson" to str("Optional headers JSON")
+                    ),
+                    listOf("url")
+                )
+            ),
+            JsonToolSpec("device_diagnostics", "Returns RAM, CPU cores, battery temperature, Android SDK, screen size, locale, and timezone.", objSchema(emptyMap())),
             JsonToolSpec(
                 "generate_image",
                 "Generates a new AI image or edits the active image using CoreX's keyless image model (works even when the external text model has no image generation).",

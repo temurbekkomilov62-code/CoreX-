@@ -173,7 +173,9 @@ import java.util.Locale
 @Composable
 fun ChatScreen(
     viewModel: ChatViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pendingLaunchAction: LaunchAction? = null,
+    onConsumeLaunchAction: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -277,6 +279,31 @@ fun ChatScreen(
         } else {
             liveCallPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    LaunchedEffect(pendingLaunchAction) {
+        val action = pendingLaunchAction ?: return@LaunchedEffect
+        when (action) {
+            is LaunchAction.NewChat -> viewModel.startNewChat()
+            is LaunchAction.OpenVoice -> startLiveCallWithPermission()
+            is LaunchAction.OpenStudio -> showMediaStudioSheet = true
+            is LaunchAction.SharedContent -> {
+                viewModel.startNewChat()
+                if (!action.text.isNullOrBlank()) {
+                    viewModel.onComposerTextChanged(action.text)
+                }
+                if (action.imageUri != null) {
+                    viewModel.attachImageUri(action.imageUri)
+                }
+                if (action.documentUri != null) {
+                    viewModel.attachDocumentUri(action.documentUri)
+                }
+                scope.launch {
+                    snackbarHostState.showSnackbar("Ulashilgan ma'lumot chatga qo'shildi")
+                }
+            }
+        }
+        onConsumeLaunchAction()
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -774,6 +801,9 @@ fun ChatScreen(
             onAddWebhook = viewModel::addWebhook,
             onTriggerWebhook = viewModel::triggerWebhook,
             onRemoveWebhook = viewModel::removeWebhook,
+            onAddMcpServer = viewModel::addMcpServer,
+            onTestMcpServer = viewModel::testMcpServer,
+            onRemoveMcpServer = viewModel::removeMcpServer,
             onDismiss = { showConnectorsSheet = false }
         )
     }

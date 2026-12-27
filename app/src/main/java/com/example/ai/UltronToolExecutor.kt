@@ -17,12 +17,16 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
 import android.util.Log
+import android.app.ActivityManager
 import com.example.accessibility.ScreenAgentBridge
 import com.example.connectors.ConnectorActionResult
 import com.example.connectors.ConnectorClients
 import com.example.data.ChatRepository
 import com.example.data.PreferencesRepository
+import com.example.mcp.McpClient
 import com.example.media.KeylessMediaGenerators
+import org.json.JSONArray
+import org.json.JSONObject
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.FunctionCallPart
@@ -69,6 +73,7 @@ class UltronToolExecutor(
     private val preferences: PreferencesRepository
 ) {
     private val webSearchClient by lazy { WebSearchClient() }
+    private val screenDiag by lazy { UltronScreenAndDiagnostics(context, preferences) }
 
     @Volatile
     var lastActiveImagePath: String? = null
@@ -373,13 +378,172 @@ class UltronToolExecutor(
         ),
         FunctionDeclaration(
             name = "screen_global_action",
-            description = "Performs an Android system navigation action: back, home, recents, or notifications.",
+            description = "Performs an Android system navigation action: back, home, recents, notifications, quick_settings, or screenshot.",
             parameters = mapOf(
                 "action" to Schema.enumeration(
-                    values = listOf("back", "home", "recents", "notifications"),
+                    values = listOf("back", "home", "recents", "notifications", "quick_settings", "screenshot"),
                     description = "Global system action"
                 )
             )
+        ),
+        FunctionDeclaration(
+            name = "screen_long_press",
+            description = "Long-presses an element on the Android screen (OpenUltron Pilot) by index, visible text, or (x, y) coordinates.",
+            parameters = mapOf(
+                "index" to Schema.integer(description = "Optional element index"),
+                "text" to Schema.string(description = "Optional visible text"),
+                "x" to Schema.integer(description = "Optional X coordinate"),
+                "y" to Schema.integer(description = "Optional Y coordinate"),
+                "durationMs" to Schema.integer(description = "Press duration in ms (450-2500, default 750)")
+            ),
+            optionalParameters = listOf("index", "text", "x", "y", "durationMs")
+        ),
+        FunctionDeclaration(
+            name = "screen_swipe_coords",
+            description = "Performs a precise custom swipe/drag gesture from (x1, y1) to (x2, y2) on the Android screen.",
+            parameters = mapOf(
+                "x1" to Schema.integer(description = "Start X pixel"),
+                "y1" to Schema.integer(description = "Start Y pixel"),
+                "x2" to Schema.integer(description = "End X pixel"),
+                "y2" to Schema.integer(description = "End Y pixel"),
+                "durationMs" to Schema.integer(description = "Duration in ms (default 360)")
+            ),
+            optionalParameters = listOf("durationMs")
+        ),
+        FunctionDeclaration(
+            name = "screen_wait_for_text",
+            description = "Waits/polls until specific text appears on screen (up to timeoutMs) after opening an app or clicking a button.",
+            parameters = mapOf(
+                "query" to Schema.string(description = "Text, label, or viewId to wait for"),
+                "timeoutMs" to Schema.integer(description = "Max wait in ms (1000-15000, default 6000)")
+            ),
+            optionalParameters = listOf("timeoutMs")
+        ),
+        FunctionDeclaration(
+            name = "screen_run_macro",
+            description = "Executes a multi-step Ultron/SkyDive pilot sequence from a JSON array of steps: click, long_press, type, scroll, wait_for, global, delay.",
+            parameters = mapOf(
+                "stepsJson" to Schema.string(description = "JSON array e.g. [{\"action\":\"wait_for\",\"text\":\"Search\"},{\"action\":\"click\",\"text\":\"Search\"},{\"action\":\"type\",\"text\":\"hello\",\"submit\":true}]")
+            )
+        ),
+        FunctionDeclaration(
+            name = "mcp_list_servers",
+            description = "Lists all configured remote OpenJarvis MCP (Model Context Protocol) servers.",
+            parameters = emptyMap()
+        ),
+        FunctionDeclaration(
+            name = "mcp_list_tools",
+            description = "Connects to a configured MCP server and discovers its available tools via JSON-RPC tools/list.",
+            parameters = mapOf(
+                "serverName" to Schema.string(description = "Name of the saved MCP server")
+            )
+        ),
+        FunctionDeclaration(
+            name = "mcp_call_tool",
+            description = "Invokes a remote tool on a configured OpenJarvis MCP server via JSON-RPC tools/call.",
+            parameters = mapOf(
+                "serverName" to Schema.string(description = "Saved MCP server name"),
+                "toolName" to Schema.string(description = "Tool name discovered via mcp_list_tools"),
+                "argumentsJson" to Schema.string(description = "JSON object string of arguments")
+            ),
+            optionalParameters = listOf("argumentsJson")
+        ),
+        FunctionDeclaration(
+            name = "jarvis_trace_analytics",
+            description = "Returns OpenJarvis self-learning telemetry analytics: tool call counts, success rates, average latencies, and recent errors.",
+            parameters = emptyMap()
+        ),
+        FunctionDeclaration(
+            name = "jarvis_optimize_spec",
+            description = "Runs OpenJarvis spec-search optimization advice using real local tool telemetry for a user goal.",
+            parameters = mapOf(
+                "goal" to Schema.string(description = "Task or workflow goal to optimize")
+            )
+        ),
+        FunctionDeclaration(
+            name = "calculate_math",
+            description = "Evaluates mathematical expressions accurately in Kotlin (arithmetic, sqrt, pow, sin/cos/tan in deg, log, ln, abs, min, max, sum, mean, median, pi, e).",
+            parameters = mapOf(
+                "expression" to Schema.string(description = "Math expression e.g. (125 * 1.18) + sqrt(144)")
+            )
+        ),
+        FunctionDeclaration(
+            name = "convert_units",
+            description = "Converts units accurately across length, mass, temperature, data (B/KB/MB/GB/TB), time, speed, and area.",
+            parameters = mapOf(
+                "value" to Schema.string(description = "Numeric value to convert"),
+                "fromUnit" to Schema.string(description = "Source unit e.g. km, kg, c, gb, mph"),
+                "toUnit" to Schema.string(description = "Target unit e.g. mi, lb, f, mb, km/h")
+            )
+        ),
+        FunctionDeclaration(
+            name = "text_dev_utility",
+            description = "Runs deterministic developer utilities: sha256, md5, base64_encode, base64_decode, uuid, json_format, word_count, or stats.",
+            parameters = mapOf(
+                "operation" to Schema.enumeration(
+                    values = listOf("sha256", "md5", "base64_encode", "base64_decode", "uuid", "json_format", "word_count", "stats"),
+                    description = "Utility operation"
+                ),
+                "input" to Schema.string(description = "Input text or JSON or numbers")
+            )
+        ),
+        FunctionDeclaration(
+            name = "workspace_list_files",
+            description = "Lists files inside CoreX's sandboxed local OpenJarvis workspace directory.",
+            parameters = mapOf(
+                "subDir" to Schema.string(description = "Optional relative subdirectory")
+            ),
+            optionalParameters = listOf("subDir")
+        ),
+        FunctionDeclaration(
+            name = "workspace_read_file",
+            description = "Reads a text file from CoreX's sandboxed local workspace.",
+            parameters = mapOf(
+                "path" to Schema.string(description = "Relative file path e.g. notes/todo.md")
+            )
+        ),
+        FunctionDeclaration(
+            name = "workspace_write_file",
+            description = "Creates, overwrites, or appends a text file in CoreX's sandboxed local workspace (max 500KB).",
+            parameters = mapOf(
+                "path" to Schema.string(description = "Relative file path"),
+                "content" to Schema.string(description = "Text content to write"),
+                "append" to Schema.boolean(description = "True to append instead of overwrite")
+            ),
+            optionalParameters = listOf("append")
+        ),
+        FunctionDeclaration(
+            name = "workspace_delete_file",
+            description = "Deletes a file from CoreX's sandboxed local workspace.",
+            parameters = mapOf(
+                "path" to Schema.string(description = "Relative file path")
+            )
+        ),
+        FunctionDeclaration(
+            name = "workspace_search",
+            description = "Searches file names and contents inside CoreX's sandboxed local workspace.",
+            parameters = mapOf(
+                "query" to Schema.string(description = "Keyword to search")
+            )
+        ),
+        FunctionDeclaration(
+            name = "http_request",
+            description = "Executes a safe HTTP/HTTPS API request (GET, POST, PUT, PATCH, DELETE) for developer integrations and returns status code + response body.",
+            parameters = mapOf(
+                "url" to Schema.string(description = "Full https:// or http:// URL"),
+                "method" to Schema.enumeration(
+                    values = listOf("GET", "POST", "PUT", "PATCH", "DELETE"),
+                    description = "HTTP method"
+                ),
+                "body" to Schema.string(description = "Optional JSON body string"),
+                "headersJson" to Schema.string(description = "Optional JSON object of HTTP headers")
+            ),
+            optionalParameters = listOf("method", "body", "headersJson")
+        ),
+        FunctionDeclaration(
+            name = "device_diagnostics",
+            description = "Returns detailed Android diagnostics: RAM usage, CPU cores, battery temperature/voltage, Android SDK, screen resolution, locale, and timezone.",
+            parameters = emptyMap()
         ),
         FunctionDeclaration(
             name = "generate_image",
@@ -423,6 +587,8 @@ class UltronToolExecutor(
         )
     )
 
+    fun adaptiveRoutingHint(): String = OpenJarvisLearner.buildAdaptiveRoutingHint(context)
+
     suspend fun execute(sessionId: Long, call: FunctionCallPart): ToolExecutionOutcome {
         val startedAt = System.currentTimeMillis()
         var createdArtifactId: Long? = null
@@ -430,7 +596,7 @@ class UltronToolExecutor(
         var generatedAttachmentPath: String? = null
         var generatedAttachmentName: String? = null
         var generatedAttachmentMimeType: String? = null
-        var summary: String
+        var summary: String = ""
         var success = true
 
         val responseJson: JsonObject = try {
@@ -896,6 +1062,325 @@ class UltronToolExecutor(
                         put("resolution", "${res.width}x${res.height}")
                     }
                 }
+                "screen_long_press" -> {
+                    val idx = argInt(call, "index")
+                    val text = argString(call, "text")
+                    val x = argInt(call, "x")
+                    val y = argInt(call, "y")
+                    val dur = argLong(call, "durationMs") ?: 750L
+                    val currentSettings = preferences.currentSettingsSnapshot()
+                    ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
+                    val out = ScreenAgentBridge.longPressElement(idx, text, x, y, dur)
+                    summary = out.message
+                    success = out.success
+                    buildJsonObject {
+                        put("success", out.success)
+                        put("blockedByPolicy", out.blockedByPolicy)
+                        put("message", out.message)
+                    }
+                }
+                "screen_swipe_coords" -> {
+                    val x1 = (argInt(call, "x1") ?: 500).toFloat()
+                    val y1 = (argInt(call, "y1") ?: 1200).toFloat()
+                    val x2 = (argInt(call, "x2") ?: 500).toFloat()
+                    val y2 = (argInt(call, "y2") ?: 400).toFloat()
+                    val dur = argLong(call, "durationMs") ?: 360L
+                    val currentSettings = preferences.currentSettingsSnapshot()
+                    ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
+                    val out = ScreenAgentBridge.swipeCoordinates(x1, y1, x2, y2, dur)
+                    summary = out.message
+                    success = out.success
+                    buildJsonObject {
+                        put("success", out.success)
+                        put("blockedByPolicy", out.blockedByPolicy)
+                        put("message", out.message)
+                    }
+                }
+                "screen_wait_for_text" -> {
+                    val query = argString(call, "query").orEmpty()
+                    val timeoutMs = argLong(call, "timeoutMs") ?: 6000L
+                    val currentSettings = preferences.currentSettingsSnapshot()
+                    ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
+                    val out = ScreenAgentBridge.waitForText(query, timeoutMs)
+                    summary = out.summary
+                    success = out.success
+                    buildJsonObject {
+                        put("success", out.success)
+                        put("blockedByPolicy", out.blockedByPolicy)
+                        put("packageName", out.packageName)
+                        put("summary", out.summary)
+                        put("matches", buildJsonArray {
+                            out.elements.take(10).forEach { el ->
+                                add(JsonPrimitive("[${el.index}] ${el.text.ifBlank { el.contentDescription }} (${el.centerX},${el.centerY})"))
+                            }
+                        })
+                    }
+                }
+                "screen_run_macro" -> {
+                    val stepsJson = argString(call, "stepsJson") ?: "[]"
+                    val result = runScreenMacroTool(stepsJson)
+                    summary = result.first
+                    success = result.second
+                    result.third
+                }
+                "mcp_list_servers" -> {
+                    val servers = preferences.currentSettingsSnapshot().mcpServers
+                    summary = "${servers.size} ta MCP server sozlangan"
+                    buildJsonObject {
+                        put("count", servers.size)
+                        put("servers", buildJsonArray {
+                            servers.forEach { s ->
+                                add(buildJsonObject {
+                                    put("name", s.name)
+                                    put("url", s.url)
+                                    put("hasApiKey", s.apiKey.isNotBlank())
+                                })
+                            }
+                        })
+                    }
+                }
+                "mcp_list_tools" -> {
+                    val serverName = argString(call, "serverName").orEmpty()
+                    val servers = preferences.currentSettingsSnapshot().mcpServers
+                    val server = servers.firstOrNull { it.name.equals(serverName, ignoreCase = true) || it.name.contains(serverName, ignoreCase = true) }
+                    if (server == null) {
+                        success = false
+                        summary = "MCP server topilmadi: $serverName"
+                        buildJsonObject {
+                            put("success", false)
+                            put("message", "Connectors bo'limida '$serverName' nomli MCP server qo'shilmagan.")
+                        }
+                    } else {
+                        val res = McpClient.listTools(server)
+                        success = res.success
+                        summary = res.message
+                        buildJsonObject {
+                            put("success", res.success)
+                            put("server", server.name)
+                            put("message", res.message)
+                            put("tools", buildJsonArray {
+                                res.tools.forEach { t ->
+                                    add(buildJsonObject {
+                                        put("name", t.name)
+                                        put("description", t.description)
+                                        put("inputSchema", t.inputSchemaJson)
+                                    })
+                                }
+                            })
+                        }
+                    }
+                }
+                "mcp_call_tool" -> {
+                    val serverName = argString(call, "serverName").orEmpty()
+                    val toolName = argString(call, "toolName").orEmpty()
+                    val argsJson = argString(call, "argumentsJson") ?: "{}"
+                    val servers = preferences.currentSettingsSnapshot().mcpServers
+                    val server = servers.firstOrNull { it.name.equals(serverName, ignoreCase = true) || it.name.contains(serverName, ignoreCase = true) }
+                    if (server == null) {
+                        success = false
+                        summary = "MCP server topilmadi: $serverName"
+                        buildJsonObject {
+                            put("success", false)
+                            put("message", "Avval Connectors -> MCP Serverlar bo'limida server qo'shing.")
+                        }
+                    } else {
+                        val res = McpClient.callTool(server, toolName, argsJson)
+                        success = res.success
+                        summary = res.message
+                        buildJsonObject {
+                            put("success", res.success)
+                            put("isError", res.isError)
+                            put("output", res.outputText)
+                            put("message", res.message)
+                        }
+                    }
+                }
+                "jarvis_trace_analytics" -> {
+                    summary = OpenJarvisLearner.formatCompactSummary(context)
+                    OpenJarvisLearner.buildAnalyticsJson(context)
+                }
+                "jarvis_optimize_spec" -> {
+                    val goal = argString(call, "goal").orEmpty()
+                    summary = "OpenJarvis optimallashtirish tavsiyasi tayyor"
+                    OpenJarvisLearner.buildSpecOptimizationAdvice(context, goal)
+                }
+                "calculate_math" -> {
+                    val expr = argString(call, "expression").orEmpty()
+                    val res = SafeExpressionEngine.evaluateMath(expr)
+                    res.fold(
+                        onSuccess = { v ->
+                            val formatted = SafeExpressionEngine.formatDouble(v)
+                            summary = "$expr = $formatted"
+                            buildJsonObject {
+                                put("success", true)
+                                put("expression", expr)
+                                put("result", formatted)
+                            }
+                        },
+                        onFailure = { e ->
+                            success = false
+                            summary = "Hisoblash xatosi: ${e.message}"
+                            buildJsonObject {
+                                put("success", false)
+                                put("error", e.message ?: "Noto'g'ri ifoda")
+                            }
+                        }
+                    )
+                }
+                "convert_units" -> {
+                    val rawVal = argString(call, "value")?.replace(",", ".")?.toDoubleOrNull() ?: 0.0
+                    val fromU = argString(call, "fromUnit").orEmpty()
+                    val toU = argString(call, "toUnit").orEmpty()
+                    val res = SafeExpressionEngine.convertUnit(rawVal, fromU, toU)
+                    res.fold(
+                        onSuccess = { (converted, text) ->
+                            summary = text
+                            buildJsonObject {
+                                put("success", true)
+                                put("result", SafeExpressionEngine.formatDouble(converted))
+                                put("summary", text)
+                            }
+                        },
+                        onFailure = { e ->
+                            success = false
+                            summary = e.message ?: "Birlik o'tkazish xatosi"
+                            buildJsonObject {
+                                put("success", false)
+                                put("error", summary)
+                            }
+                        }
+                    )
+                }
+                "text_dev_utility" -> {
+                    val op = argString(call, "operation").orEmpty()
+                    val input = argString(call, "input").orEmpty()
+                    val res = SafeExpressionEngine.runUtility(op, input)
+                    res.fold(
+                        onSuccess = { out ->
+                            summary = "$op bajarildi"
+                            buildJsonObject {
+                                put("success", true)
+                                put("operation", op)
+                                put("output", out)
+                            }
+                        },
+                        onFailure = { e ->
+                            success = false
+                            summary = "$op xatosi: ${e.message}"
+                            buildJsonObject {
+                                put("success", false)
+                                put("error", e.message ?: "Bajarilmadi")
+                            }
+                        }
+                    )
+                }
+                "workspace_list_files" -> {
+                    val subDir = argString(call, "subDir").orEmpty()
+                    val files = AgentWorkspace.listFiles(context, subDir)
+                    summary = "Workspace: ${files.size} ta fayl"
+                    buildJsonObject {
+                        put("count", files.size)
+                        put("files", buildJsonArray {
+                            files.forEach { f ->
+                                add(buildJsonObject {
+                                    put("path", f.name)
+                                    put("sizeBytes", f.sizeBytes)
+                                })
+                            }
+                        })
+                    }
+                }
+                "workspace_read_file" -> {
+                    val path = argString(call, "path").orEmpty()
+                    AgentWorkspace.readFile(context, path).fold(
+                        onSuccess = { text ->
+                            summary = "Fayl o'qildi: $path (${text.length} belgi)"
+                            buildJsonObject {
+                                put("success", true)
+                                put("path", path)
+                                put("content", text)
+                            }
+                        },
+                        onFailure = { e ->
+                            success = false
+                            summary = e.message ?: "Fayl o'qilmadi"
+                            buildJsonObject {
+                                put("success", false)
+                                put("error", summary)
+                            }
+                        }
+                    )
+                }
+                "workspace_write_file" -> {
+                    val path = argString(call, "path").orEmpty()
+                    val content = argString(call, "content").orEmpty()
+                    val append = argBoolean(call, "append") ?: false
+                    AgentWorkspace.writeFile(context, path, content, append).fold(
+                        onSuccess = { file ->
+                            summary = "Workspace fayl saqlandi: $path (${file.length()} bayt)"
+                            buildJsonObject {
+                                put("success", true)
+                                put("path", path)
+                                put("sizeBytes", file.length())
+                            }
+                        },
+                        onFailure = { e ->
+                            success = false
+                            summary = e.message ?: "Fayl yozilmadi"
+                            buildJsonObject {
+                                put("success", false)
+                                put("error", summary)
+                            }
+                        }
+                    )
+                }
+                "workspace_delete_file" -> {
+                    val path = argString(call, "path").orEmpty()
+                    AgentWorkspace.deleteFile(context, path).fold(
+                        onSuccess = { deleted ->
+                            summary = if (deleted) "O'chirildi: $path" else "O'chirilmadi: $path"
+                            success = deleted
+                            buildJsonObject { put("success", deleted); put("path", path) }
+                        },
+                        onFailure = { e ->
+                            success = false
+                            summary = e.message ?: "Xatolik"
+                            buildJsonObject { put("success", false); put("error", summary) }
+                        }
+                    )
+                }
+                "workspace_search" -> {
+                    val query = argString(call, "query").orEmpty()
+                    val hits = AgentWorkspace.searchFiles(context, query)
+                    summary = "Workspace qidiruv: ${hits.size} ta natija"
+                    buildJsonObject {
+                        put("count", hits.size)
+                        put("matches", buildJsonArray {
+                            hits.forEach { (file, line) ->
+                                add(JsonPrimitive("$file -> $line"))
+                            }
+                        })
+                    }
+                }
+                "http_request" -> {
+                    val url = argString(call, "url").orEmpty()
+                    val method = argString(call, "method") ?: "GET"
+                    val body = argString(call, "body").orEmpty()
+                    val headers = argString(call, "headersJson").orEmpty()
+                    val res = HttpToolClient.execute(url, method, body, headers)
+                    success = res.success
+                    summary = res.summary
+                    buildJsonObject {
+                        put("success", res.success)
+                        put("statusCode", res.statusCode)
+                        put("body", res.body)
+                        put("summary", res.summary)
+                    }
+                }
+                "device_diagnostics" -> {
+                    summary = "Qurilma diagnostikasi olindi"
+                    getDeviceDiagnosticsJson()
+                }
                 else -> {
                     success = false
                     summary = "Noma'lum vosita: ${call.name}"
@@ -916,6 +1401,13 @@ class UltronToolExecutor(
         }
 
         val durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+        OpenJarvisLearner.recordToolRun(
+            context = context,
+            toolName = call.name,
+            durationMs = durationMs,
+            success = success,
+            errorSummary = if (!success) summary else ""
+        )
         return ToolExecutionOutcome(
             responseJson = responseJson,
             log = ToolStepLog(
@@ -1352,202 +1844,24 @@ class UltronToolExecutor(
         }
     }
 
-    private suspend fun getScreenAgentStatus(): Triple<String, Boolean, JsonObject> {
-        val currentSettings = preferences.currentSettingsSnapshot()
-        ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
-        val connected = ScreenAgentBridge.activeService() != null
-        val enabledInSystem = ScreenAgentBridge.isServiceEnabled(context)
-        val status = ScreenAgentBridge.status.value
-        val summaryText = when {
-            connected -> "Ekran agenti faol (${status.activePackageName.ifBlank { "tayyor" }})"
-            enabledInSystem -> "Xizmat yoqilgan, tizim bog'lanishi kutilmoqda"
-            else -> "Ekran agenti o'chirilgan — Accessibility ruxsati kerak"
-        }
-        return Triple(
-            summaryText,
-            true,
-            buildJsonObject {
-                put("connected", connected)
-                put("enabledInSettings", enabledInSystem)
-                put("activePackageName", status.activePackageName)
-                put("lastActionSummary", status.lastActionSummary)
-                if (!connected) {
-                    put("hint", "Foydalanuvchiga Agentlar xonasi -> Ekran agenti bo'limidan Accessibility ruxsatini yoqishni ayting.")
-                }
-            }
-        )
-    }
+    private suspend fun getScreenAgentStatus() = screenDiag.getScreenAgentStatus()
 
-    private suspend fun readScreenElementsTool(
-        visualAnalysis: Boolean,
-        question: String
-    ): Triple<String, Boolean, JsonObject> {
-        val currentSettings = preferences.currentSettingsSnapshot()
-        ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
-        val outcome = ScreenAgentBridge.readScreenElements()
-        if (outcome.blockedByPolicy) {
-            preferences.recordBlockedAttempt("ScreenRead: ${outcome.packageName}")
-        }
+    private suspend fun readScreenElementsTool(visualAnalysis: Boolean, question: String) =
+        screenDiag.readScreenElementsTool(visualAnalysis, question)
 
-        var visualNote: String? = null
-        if (outcome.success && (visualAnalysis || question.isNotBlank())) {
-            val (bitmap, captureErr) = ScreenAgentBridge.captureScreenshotBitmap()
-            if (bitmap != null) {
-                visualNote = try {
-                    val promptText = question.ifBlank {
-                        "Telefondagi ushbu skrinshotda nima ko'rinayotganini, asosiy tugmalar va holatni qisqacha o'zbek tilida tushuntir."
-                    }
-                    val visionModel = Firebase.ai.generativeModel(
-                        modelName = "gemini-3.5-flash-lite",
-                        generationConfig = generationConfig {
-                            thinkingConfig = thinkingConfig {
-                                thinkingLevel = ThinkingLevel.MINIMAL
-                            }
-                        }
-                    )
-                    val resp = withTimeout(18_000L) {
-                        visionModel.generateContent(
-                            content {
-                                image(bitmap)
-                                text(promptText)
-                            }
-                        )
-                    }
-                    resp.text?.trim()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Visual screen analysis failed", e)
-                    null
-                } finally {
-                    bitmap.recycle()
-                }
-            } else if (!captureErr.isNullOrBlank()) {
-                visualNote = captureErr
-            }
-        }
+    private suspend fun clickScreenElementTool(index: Int?, text: String?, x: Int?, y: Int?) =
+        screenDiag.clickScreenElementTool(index, text, x, y)
 
-        return Triple(
-            outcome.summary,
-            outcome.success,
-            buildJsonObject {
-                put("success", outcome.success)
-                put("blockedByPolicy", outcome.blockedByPolicy)
-                put("packageName", outcome.packageName)
-                put("summary", outcome.summary)
-                if (!visualNote.isNullOrBlank()) {
-                    put("visualDescription", visualNote)
-                }
-                put(
-                    "elements",
-                    buildJsonArray {
-                        outcome.elements.forEach { el ->
-                            add(
-                                buildJsonObject {
-                                    put("index", el.index)
-                                    put("class", el.className)
-                                    if (el.text.isNotBlank()) put("text", el.text)
-                                    if (el.contentDescription.isNotBlank()) put("desc", el.contentDescription)
-                                    if (el.viewId.isNotBlank()) put("viewId", el.viewId)
-                                    put("clickable", el.clickable)
-                                    put("editable", el.editable)
-                                    if (el.scrollable) put("scrollable", true)
-                                    el.checked?.let { put("checked", it) }
-                                    put("x", el.centerX)
-                                    put("y", el.centerY)
-                                }
-                            )
-                        }
-                    }
-                )
-            }
-        )
-    }
+    private suspend fun typeScreenTextTool(text: String, index: Int?, fieldHint: String?, submit: Boolean) =
+        screenDiag.typeScreenTextTool(text, index, fieldHint, submit)
 
-    private suspend fun clickScreenElementTool(
-        index: Int?,
-        text: String?,
-        x: Int?,
-        y: Int?
-    ): Triple<String, Boolean, JsonObject> {
-        val currentSettings = preferences.currentSettingsSnapshot()
-        ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
-        val outcome = ScreenAgentBridge.clickElement(index = index, textQuery = text, x = x, y = y)
-        if (outcome.blockedByPolicy) {
-            preferences.recordBlockedAttempt("ScreenClick: ${outcome.packageName}")
-        }
-        if (outcome.success) delay(450)
-        return Triple(
-            outcome.message,
-            outcome.success,
-            buildJsonObject {
-                put("success", outcome.success)
-                put("blockedByPolicy", outcome.blockedByPolicy)
-                put("packageName", outcome.packageName)
-                put("message", outcome.message)
-            }
-        )
-    }
+    private suspend fun scrollScreenTool(direction: String) = screenDiag.scrollScreenTool(direction)
 
-    private suspend fun typeScreenTextTool(
-        text: String,
-        index: Int?,
-        fieldHint: String?,
-        submit: Boolean
-    ): Triple<String, Boolean, JsonObject> {
-        val currentSettings = preferences.currentSettingsSnapshot()
-        ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
-        val outcome = ScreenAgentBridge.typeText(
-            inputText = text,
-            index = index,
-            fieldHint = fieldHint,
-            submit = submit
-        )
-        if (outcome.blockedByPolicy) {
-            preferences.recordBlockedAttempt("ScreenType: ${outcome.packageName}")
-        }
-        if (outcome.success) delay(350)
-        return Triple(
-            outcome.message,
-            outcome.success,
-            buildJsonObject {
-                put("success", outcome.success)
-                put("blockedByPolicy", outcome.blockedByPolicy)
-                put("packageName", outcome.packageName)
-                put("message", outcome.message)
-            }
-        )
-    }
+    private suspend fun globalScreenActionTool(action: String) = screenDiag.globalScreenActionTool(action)
 
-    private suspend fun scrollScreenTool(direction: String): Triple<String, Boolean, JsonObject> {
-        val currentSettings = preferences.currentSettingsSnapshot()
-        ScreenAgentBridge.updateBlockedKeywords(currentSettings.blockedAppKeywords)
-        val outcome = ScreenAgentBridge.scrollScreen(direction)
-        if (outcome.blockedByPolicy) {
-            preferences.recordBlockedAttempt("ScreenScroll: ${outcome.packageName}")
-        }
-        if (outcome.success) delay(400)
-        return Triple(
-            outcome.message,
-            outcome.success,
-            buildJsonObject {
-                put("success", outcome.success)
-                put("blockedByPolicy", outcome.blockedByPolicy)
-                put("message", outcome.message)
-            }
-        )
-    }
+    private suspend fun runScreenMacroTool(stepsJson: String) = screenDiag.runScreenMacroTool(stepsJson)
 
-    private suspend fun globalScreenActionTool(action: String): Triple<String, Boolean, JsonObject> {
-        val outcome = ScreenAgentBridge.performGlobalAction(action)
-        if (outcome.success) delay(400)
-        return Triple(
-            outcome.message,
-            outcome.success,
-            buildJsonObject {
-                put("success", outcome.success)
-                put("message", outcome.message)
-            }
-        )
-    }
+    private fun getDeviceDiagnosticsJson() = screenDiag.getDeviceDiagnosticsJson()
 
     private fun argString(call: FunctionCallPart, key: String): String? =
         call.args[key]?.let { (it as? JsonPrimitive)?.contentOrNull ?: it.jsonPrimitive.contentOrNull }

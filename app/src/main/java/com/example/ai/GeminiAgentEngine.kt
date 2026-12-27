@@ -563,14 +563,16 @@ class GeminiAgentEngine(
         baseSystemPrompt: String,
         memoryFacts: List<MemoryFactEntity>
     ): String {
-        if (memoryFacts.isEmpty()) return baseSystemPrompt
-        val memorySection = memoryFacts.joinToString("\n") { "- [ID:${it.id}, ${it.category}] ${it.content}" }
-        return """
-            $baseSystemPrompt
-
-            FOYDALANUVCHI HAQIDA DOIMIY XOTIRA (OpenJarvis Memory):
-            $memorySection
-        """.trimIndent()
+        val routingHint = toolExecutor.adaptiveRoutingHint()
+        val parts = mutableListOf(baseSystemPrompt)
+        if (memoryFacts.isNotEmpty()) {
+            val memorySection = memoryFacts.joinToString("\n") { "- [ID:${it.id}, ${it.category}] ${it.content}" }
+            parts.add("FOYDALANUVCHI HAQIDA DOIMIY XOTIRA (OpenJarvis Memory):\n$memorySection")
+        }
+        if (routingHint.isNotBlank()) {
+            parts.add(routingHint)
+        }
+        return parts.joinToString("\n\n")
     }
 
     private fun buildHistory(messages: List<ChatMessageEntity>): List<Content> {

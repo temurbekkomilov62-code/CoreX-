@@ -1,7 +1,7 @@
 package com.example.ai
 
 /**
- * Unified Ziyo AI system instruction combining OpenJarvis, Ultron, Skydive,
+ * Unified CoreX system instruction combining OpenJarvis, Ultron, Skydive,
  * FreeBuff, and Claude capabilities in a single cohesive assistant.
  */
 object UnifiedAgentBrain {

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,17 +22,26 @@ import com.example.firebase.authStateFlow
 import com.example.firebase.isFirebaseConfigured
 import com.example.ui.ChatScreen
 import com.example.ui.ChatViewModel
+import com.example.ui.LaunchAction
+import com.example.ui.LaunchActionParser
 import com.example.ui.theme.ZiyoTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
+    private val pendingLaunchAction = MutableStateFlow<LaunchAction?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // Configure Firebase App Check with launch intent before UI, ViewModels, or Firebase calls.
         configureAppCheck(this, intent)
+
+        if (savedInstanceState == null) {
+            LaunchActionParser.parse(intent)?.let { pendingLaunchAction.value = it }
+        }
 
         enableEdgeToEdge()
 
@@ -48,6 +58,7 @@ class MainActivity : ComponentActivity() {
             val currentUser by authFlow.collectAsStateWithLifecycle(
                 initialValue = if (firebaseReady) Firebase.auth.currentUser else null
             )
+            val launchAction by pendingLaunchAction.collectAsStateWithLifecycle()
 
             val darkTheme = when (settings.theme) {
                 ThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -77,11 +88,21 @@ class MainActivity : ComponentActivity() {
                                     currentUserId = uid
                                 )
                             )
-                            ChatScreen(viewModel = chatViewModel)
+                            ChatScreen(
+                                viewModel = chatViewModel,
+                                pendingLaunchAction = launchAction,
+                                onConsumeLaunchAction = { pendingLaunchAction.value = null }
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        LaunchActionParser.parse(intent)?.let { pendingLaunchAction.value = it }
     }
 }

@@ -38,8 +38,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -47,9 +52,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import kotlinx.coroutines.Job
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,6 +116,8 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingAuto by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var copiedError by remember { mutableStateOf(false) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
 
     // Staggered 2027 entrance visibility flags
     var showHero by remember { mutableStateOf(false) }
@@ -124,7 +133,7 @@ fun AuthScreen(
     }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = {
@@ -176,25 +185,25 @@ fun AuthScreen(
         listOf(
             BentoAuthCapability(
                 title = "Bulutli Xotira",
-                subtitle = "Real-vaqt xavfsiz sinxronlash",
+                subtitle = "Real-vaqt sinxron",
                 icon = Icons.Rounded.CloudDone,
                 accent = SparkCyan
             ),
             BentoAuthCapability(
                 title = "Multi-Model AI",
-                subtitle = "Gemini · Claude · Perplexity",
+                subtitle = "Gemini · Claude · GPT",
                 icon = Icons.Rounded.AutoAwesome,
                 accent = SparkViolet
             ),
             BentoAuthCapability(
                 title = "Media Studio",
-                subtitle = "Rasm, PDF/Word & MP4 video",
+                subtitle = "Rasm, PDF & MP4",
                 icon = Icons.Rounded.Movie,
                 accent = SparkTerracotta
             ),
             BentoAuthCapability(
                 title = "Ovoz & SkyDive",
-                subtitle = "O'zbekcha jonli suhbat",
+                subtitle = "O'zbekcha jonli ovoz",
                 icon = Icons.Rounded.GraphicEq,
                 accent = SparkTeal
             )
@@ -407,12 +416,34 @@ fun AuthScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(14.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+                        ) {
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 6.dp)
+                            )
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("CoreX Auth Error", msg))
+                                    copiedError = true
+                                },
+                                modifier = Modifier.testTag("copy_auth_error_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (copiedError) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                    contentDescription = "Xatolikni nusxalash",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -464,6 +495,10 @@ fun AuthScreen(
                         ) {
                             Button(
                                 onClick = {
+                                    autoSignInJob?.cancel()
+                                    autoSignInJob = null
+                                    isCheckingAuto = false
+                                    copiedError = false
                                     errorMessage = null
                                     isLoading = true
                                     onGoogleSignInClicked(
@@ -608,7 +643,7 @@ private fun AuthBentoCard(
                 text = item.subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

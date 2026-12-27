@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_chat"
+        android:shortcutId="new_chat"
+        android:shortcutLongLabel="@string/shortcut_new_chat_long"
+        android:shortcutShortLabel="@string/shortcut_new_chat_short">
+        <intent
+            android:action="com.example.corex.ACTION_NEW_CHAT"
+            android:targetClass="com.example.MainActivity"
+            android:targetPackage="com.aistudio.ziyoai.kqmxrt" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_corex_spark"
+        android:shortcutId="voice_chat"
+        android:shortcutLongLabel="@string/shortcut_voice_long"
+        android:shortcutShortLabel="@string/shortcut_voice_short">
+        <intent
+            android:action="com.example.corex.ACTION_VOICE"
+            android:targetClass="com.example.MainActivity"
+            android:targetPackage="com.aistudio.ziyoai.kqmxrt" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_studio"
+        android:shortcutId="media_studio"
+        android:shortcutLongLabel="@string/shortcut_studio_long"
+        android:shortcutShortLabel="@string/shortcut_studio_short">
+        <intent
+            android:action="com.example.corex.ACTION_STUDIO"
+            android:targetClass="com.example.MainActivity"
+            android:targetPackage="com.aistudio.ziyoai.kqmxrt" />
+    </shortcut>
+</shortcuts>

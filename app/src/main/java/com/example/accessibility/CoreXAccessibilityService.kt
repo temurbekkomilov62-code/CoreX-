@@ -2,6 +2,7 @@ package com.example.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
@@ -12,6 +13,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -48,6 +50,15 @@ class CoreXAccessibilityService : AccessibilityService() {
     }
 
     private fun checkBlockedWindow(root: AccessibilityNodeInfo?): ScreenActionOutcome? {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked == true) {
+            ScreenAgentBridge.recordAction("Xavfsizlik: ekran qulflangan")
+            return ScreenActionOutcome(
+                success = false,
+                blockedByPolicy = true,
+                message = "Xavfsizlik (Ultron Guard): Qurilma ekrani qulflangan. Avval telefonni oching."
+            )
+        }
         val pkg = root?.packageName?.toString().orEmpty()
         if (pkg.isNotBlank()) {
             ScreenAgentBridge.updateActivePackage(pkg)
@@ -305,6 +316,107 @@ class CoreXAccessibilityService : AccessibilityService() {
             ScreenActionOutcome(success = ok, packageName = pkg, message = msg)
         }
 
+    suspend fun longPressElement(
+        index: Int? = null,
+        textQuery: String? = null,
+        x: Int? = null,
+        y: Int? = null,
+        durationMs: Long = 750L
+    ): ScreenActionOutcome = withContext(Dispatchers.Main.immediate) {
+        val root = rootInActiveWindow
+        val blocked = checkBlockedWindow(root)
+        if (blocked != null) return@withContext blocked
+        val pkg = root?.packageName?.toString().orEmpty()
+        val safeDuration = durationMs.coerceIn(450L, 2500L)
+
+        var targetX = x?.toFloat()
+        var targetY = y?.toFloat()
+        var label = if (x != null && y != null) "($x, $y)" else textQuery ?: "#${index ?: 0}"
+
+        if (targetX == null || targetY == null) {
+            val snap = if (index != null) latestSnapshot.firstOrNull { it.index == index } else null
+            if (snap != null) {
+                targetX = snap.centerX.toFloat()
+                targetY = snap.centerY.toFloat()
+                label = snap.text.ifBlank { snap.contentDescription.ifBlank { snap.className } }
+            } else if (root != null && !textQuery.isNullOrBlank()) {
+                val node = findNodeByText(root, textQuery.lowercase(Locale.getDefault()), false)
+                if (node != null) {
+                    val r = Rect()
+                    node.getBoundsInScreen(r)
+                    targetX = r.centerX().toFloat()
+                    targetY = r.centerY().toFloat()
+                }
+            }
+        }
+
+        if (targetX == null || targetY == null) {
+            return@withContext ScreenActionOutcome(
+                success = false,
+                packageName = pkg,
+                message = "Uzoq bosish uchun element topilmadi ($label)."
+            )
+        }
+
+        val ok = dispatchSwipeGesture(targetX, targetY, targetX, targetY, safeDuration)
+        val msg = if (ok) "Uzoq bosildi (${safeDuration}ms): $label" else "Uzoq bosib bo'lmadi: $label"
+        ScreenAgentBridge.recordAction(msg)
+        ScreenActionOutcome(success = ok, packageName = pkg, message = msg)
+    }
+
+    suspend fun swipeCoordinates(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        durationMs: Long = 360L
+    ): ScreenActionOutcome = withContext(Dispatchers.Main.immediate) {
+        val root = rootInActiveWindow
+        val blocked = checkBlockedWindow(root)
+        if (blocked != null) return@withContext blocked
+        val pkg = root?.packageName?.toString().orEmpty()
+        val safeDuration = durationMs.coerceIn(120L, 2000L)
+        val ok = dispatchSwipeGesture(x1, y1, x2, y2, safeDuration)
+        val msg = if (ok) {
+            "Surildi: (${x1.toInt()},${y1.toInt()}) -> (${x2.toInt()},${y2.toInt()})"
+        } else {
+            "Surish bajarilmadi"
+        }
+        ScreenAgentBridge.recordAction(msg)
+        ScreenActionOutcome(success = ok, packageName = pkg, message = msg)
+    }
+
+    suspend fun waitForTextOnScreen(
+        query: String,
+        timeoutMs: Long = 6000L
+    ): ScreenReadOutcome {
+        val clean = query.trim().lowercase(Locale.getDefault())
+        val safeTimeout = timeoutMs.coerceIn(1000L, 15_000L)
+        val deadline = System.currentTimeMillis() + safeTimeout
+        while (System.currentTimeMillis() < deadline) {
+            val read = captureScreenElements(maxElements = 80)
+            if (read.blockedByPolicy) return read
+            val hits = read.elements.filter {
+                it.text.lowercase(Locale.getDefault()).contains(clean) ||
+                    it.contentDescription.lowercase(Locale.getDefault()).contains(clean) ||
+                    it.viewId.lowercase(Locale.getDefault()).contains(clean)
+            }
+            if (hits.isNotEmpty()) {
+                return ScreenReadOutcome(
+                    success = true,
+                    packageName = read.packageName,
+                    elements = hits,
+                    summary = "'$query' ekranda topildi (${hits.size} ta mos element)"
+                )
+            }
+            delay(450L)
+        }
+        return ScreenReadOutcome(
+            success = false,
+            summary = "'$query' ${safeTimeout / 1000}s ichida ekranda paydo bo'lmadi."
+        )
+    }
+
     suspend fun performGlobalActionByName(action: String): ScreenActionOutcome =
         withContext(Dispatchers.Main.immediate) {
             val code = when (action.lowercase(Locale.US)) {
@@ -312,6 +424,8 @@ class CoreXAccessibilityService : AccessibilityService() {
                 "home" -> GLOBAL_ACTION_HOME
                 "recents" -> GLOBAL_ACTION_RECENTS
                 "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+                "quick_settings" -> GLOBAL_ACTION_QUICK_SETTINGS
+                "screenshot" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) GLOBAL_ACTION_TAKE_SCREENSHOT else GLOBAL_ACTION_BACK
                 else -> GLOBAL_ACTION_BACK
             }
             val ok = performGlobalAction(code)

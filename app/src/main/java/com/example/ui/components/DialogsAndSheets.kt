@@ -269,9 +269,33 @@ fun ToolsShowcaseSheet(
             ),
             ToolInfo(
                 icon = Icons.Rounded.TouchApp,
-                title = "SkyDive Ekran Agenti (Ko'rish va Bosish)",
-                desc = "Ekrandagi elementlarni o'qish, tugmalarni bosish, matn yozish va aylantirish",
+                title = "Ultron & SkyDive Ekran Agenti (Makro + Uzoq bosish)",
+                desc = "Ekranni o'qish, bosish, uzoq bosish, surish, matn kutish va ko'p qadamli makro (ekran qulfi va bank himoyasi bilan)",
                 samplePrompt = "Hozirgi ekrandagi elementlarni o'qib ber va ekranni tahlil qil."
+            ),
+            ToolInfo(
+                icon = Icons.Rounded.Psychology,
+                title = "OpenJarvis MCP & Telemetriya",
+                desc = "Remote MCP server vositalarini ishlatish, agent tezligi va muvaffaqiyatini o'lchash hamda spec optimizatsiyasi",
+                samplePrompt = "OpenJarvis vositalar telemetriyasini ko'rsat va optimallashtirish tavsiyasini ber."
+            ),
+            ToolInfo(
+                icon = Icons.Rounded.Description,
+                title = "Lokal Agent Workspace (Fayl I/O)",
+                desc = "Telefonda xavfsiz izolyatsiyalangan papkada fayl yaratish, o'qish, qidirish va o'chirish",
+                samplePrompt = "Workspace papkasida 'reja.md' fayl yaratib bugungi 3 ta asosiy vazifani yozib qo'y."
+            ),
+            ToolInfo(
+                icon = Icons.Rounded.Settings,
+                title = "Aniq Kalkulyator, Birliklar & Dev API",
+                desc = "Kotlin matematika dvigateli, birlik konverter, SHA-256/Base64/JSON/Statistika va HTTPS API so'rovlari",
+                samplePrompt = "Hisoblab ber: (1250000 * 1.12) + sqrt(14400) va 50 km ni milyaga o'tkaz."
+            ),
+            ToolInfo(
+                icon = Icons.Rounded.BatteryChargingFull,
+                title = "Chuquroq Qurilma Diagnostikasi",
+                desc = "RAM, CPU yadrolari, batareya harorati/voltaji, Android SDK va ekran o'lchami",
+                samplePrompt = "Telefonimning to'liq diagnostikasini (RAM, CPU, batareya harorati) chiqarib ber."
             ),
             ToolInfo(
                 icon = Icons.Rounded.TravelExplore,

@@ -36,6 +36,8 @@ import com.example.firebase.CloudReminder
 import com.example.firebase.CloudSession
 import com.example.firebase.CloudSyncRepository
 import com.example.firebase.signOutFromFirebase
+import com.example.mcp.McpClient
+import com.example.mcp.McpServerConfig
 import com.example.media.KeylessMediaGenerators
 import com.example.voice.VoiceController
 import com.example.voice.VoiceState
@@ -1092,6 +1094,44 @@ class ChatViewModel(
 
     fun removeWebhook(id: String) {
         viewModelScope.launch { preferences.removeWebhook(id) }
+    }
+
+    fun addMcpServer(name: String, url: String, apiKey: String) {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("https://", ignoreCase = true) &&
+            !cleanUrl.startsWith("http://", ignoreCase = true)
+        ) {
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(
+                    success = false,
+                    summary = "MCP server URL http:// yoki https:// bilan boshlanishi kerak."
+                )
+            )
+            return
+        }
+        viewModelScope.launch {
+            preferences.addMcpServer(
+                McpServerConfig(name = name.trim(), url = cleanUrl, apiKey = apiKey.trim())
+            )
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(true, "MCP server saqlandi: $name")
+            )
+        }
+    }
+
+    fun testMcpServer(server: McpServerConfig) {
+        runConnectorAction {
+            val res = McpClient.listTools(server)
+            ConnectorActionResult(
+                success = res.success,
+                summary = res.message,
+                items = res.tools.map { "${it.name}: ${it.description.ifBlank { "Vosita" }}" }
+            )
+        }
+    }
+
+    fun removeMcpServer(id: String) {
+        viewModelScope.launch { preferences.removeMcpServer(id) }
     }
 
     private fun runConnectorAction(block: suspend () -> ConnectorActionResult) {

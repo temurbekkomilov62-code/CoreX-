@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ai.AiProvider
+import com.example.mcp.McpServerConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -147,6 +148,7 @@ data class UserSettings(
     val telegramBotToken: String = "",
     val telegramChatId: String = "",
     val webhooks: List<WebhookConfig> = emptyList(),
+    val mcpServers: List<McpServerConfig> = emptyList(),
     val googleWorkspaceConnected: Boolean = false,
     val googleWorkspaceEmail: String = "",
     val googleAccessToken: String = "",
@@ -167,6 +169,7 @@ data class UserSettings(
         if (githubToken.isNotBlank() || githubUsername.isNotBlank()) count++
         if (telegramBotToken.isNotBlank()) count++
         count += webhooks.size
+        count += mcpServers.size
         return count
     }
 
@@ -222,6 +225,7 @@ class PreferencesRepository(private val context: Context) {
         val TELEGRAM_BOT_TOKEN = stringPreferencesKey("telegram_bot_token")
         val TELEGRAM_CHAT_ID = stringPreferencesKey("telegram_chat_id")
         val WEBHOOKS_JSON = stringPreferencesKey("webhooks_json")
+        val MCP_SERVERS_JSON = stringPreferencesKey("mcp_servers_json")
         val GOOGLE_WS_CONNECTED = booleanPreferencesKey("google_ws_connected")
         val GOOGLE_WS_EMAIL = stringPreferencesKey("google_ws_email")
         val GOOGLE_ACCESS_TOKEN = stringPreferencesKey("google_access_token")
@@ -279,6 +283,7 @@ class PreferencesRepository(private val context: Context) {
             telegramBotToken = prefs[Keys.TELEGRAM_BOT_TOKEN].orEmpty(),
             telegramChatId = prefs[Keys.TELEGRAM_CHAT_ID].orEmpty(),
             webhooks = parseWebhooksJson(prefs[Keys.WEBHOOKS_JSON]),
+            mcpServers = parseMcpServersJson(prefs[Keys.MCP_SERVERS_JSON]),
             googleWorkspaceConnected = prefs[Keys.GOOGLE_WS_CONNECTED] ?: false,
             googleWorkspaceEmail = prefs[Keys.GOOGLE_WS_EMAIL].orEmpty(),
             googleAccessToken = prefs[Keys.GOOGLE_ACCESS_TOKEN].orEmpty(),
@@ -501,6 +506,21 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun addMcpServer(server: McpServerConfig) {
+        context.dataStore.edit { prefs ->
+            val current = parseMcpServersJson(prefs[Keys.MCP_SERVERS_JSON])
+            val updated = current.filterNot { it.id == server.id || it.name.equals(server.name, ignoreCase = true) } + server
+            prefs[Keys.MCP_SERVERS_JSON] = mcpServersToJsonString(updated)
+        }
+    }
+
+    suspend fun removeMcpServer(id: String) {
+        context.dataStore.edit { prefs ->
+            val current = parseMcpServersJson(prefs[Keys.MCP_SERVERS_JSON])
+            prefs[Keys.MCP_SERVERS_JSON] = mcpServersToJsonString(current.filterNot { it.id == id })
+        }
+    }
+
     suspend fun saveGoogleWorkspaceSession(accessToken: String, email: String) {
         context.dataStore.edit {
             it[Keys.GOOGLE_WS_CONNECTED] = accessToken.isNotBlank()
@@ -545,6 +565,37 @@ class PreferencesRepository(private val context: Context) {
                 put("name", w.name)
                 put("url", w.url)
                 put("method", w.method)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseMcpServersJson(raw: String?): List<McpServerConfig> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                McpServerConfig(
+                    id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                    name = obj.optString("name"),
+                    url = obj.optString("url"),
+                    apiKey = obj.optString("apiKey")
+                )
+            }.filter { it.url.isNotBlank() && it.name.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun mcpServersToJsonString(list: List<McpServerConfig>): String {
+        val arr = JSONArray()
+        list.forEach { s ->
+            arr.put(JSONObject().apply {
+                put("id", s.id)
+                put("name", s.name)
+                put("url", s.url)
+                put("apiKey", s.apiKey)
             })
         }
         return arr.toString()

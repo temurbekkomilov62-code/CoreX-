@@ -65,12 +65,13 @@ import androidx.compose.ui.unit.dp
 import com.example.connectors.ConnectorActionResult
 import com.example.data.UserSettings
 import com.example.data.WebhookConfig
+import com.example.mcp.McpServerConfig
 import com.example.ui.theme.CoreXBrandTokens
 
 private enum class ConnectorFilter(val label: String) {
     ALL("Hammasi"),
     GOOGLE("Google & Bulut"),
-    DEV_TOOLS("Git · Telegram · Webhook")
+    DEV_TOOLS("Git · MCP · Webhook")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,10 +93,14 @@ fun ConnectorsSheet(
     onAddWebhook: (name: String, url: String, method: String) -> Unit,
     onTriggerWebhook: (WebhookConfig) -> Unit,
     onRemoveWebhook: (String) -> Unit,
+    onAddMcpServer: (name: String, url: String, apiKey: String) -> Unit = { _, _, _ -> },
+    onTestMcpServer: (McpServerConfig) -> Unit = {},
+    onRemoveMcpServer: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(ConnectorFilter.ALL) }
     var showAddWebhookDialog by remember { mutableStateOf(false) }
+    var showAddMcpDialog by remember { mutableStateOf(false) }
 
     var ghToken by remember(settings.githubToken) { mutableStateOf(settings.githubToken) }
     var ghUser by remember(settings.githubUsername) { mutableStateOf(settings.githubUsername) }
@@ -639,6 +644,105 @@ fun ConnectorsSheet(
                         }
                     }
                 }
+
+                // OpenJarvis Remote MCP Servers Card
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Power, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Column {
+                                    Text(
+                                        text = "MCP Serverlar (OpenJarvis)",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = "${settings.mcpServers.size} ta remote JSON-RPC server",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { showAddMcpDialog = true },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("add_mcp_server_button")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Qo'shish")
+                            }
+                        }
+
+                        if (settings.mcpServers.isEmpty()) {
+                            Text(
+                                text = "Istalgan Streamable HTTP MCP serverini ulang — CoreX undagi vositalarni avtomatik topadi va ishlatadi.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            settings.mcpServers.forEach { server ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = server.name,
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                            )
+                                            Text(
+                                                text = server.url,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        IconButton(onClick = { onTestMcpServer(server) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = "MCP vositalarini tekshirish",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        IconButton(onClick = { onRemoveMcpServer(server.id) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "MCP serverni o'chirish",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -654,6 +758,70 @@ fun ConnectorsSheet(
             onDismiss = { showAddWebhookDialog = false }
         )
     }
+
+    if (showAddMcpDialog) {
+        AddMcpServerDialog(
+            onConfirm = { name, url, apiKey ->
+                onAddMcpServer(name, url, apiKey)
+                showAddMcpDialog = false
+            },
+            onDismiss = { showAddMcpDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun AddMcpServerDialog(
+    onConfirm: (name: String, url: String, apiKey: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("https://") }
+    var apiKey by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Yangi MCP Server") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Server nomi (masalan: Linear / Notion)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Streamable HTTP URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("Bearer API Key (ixtiyoriy)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(name, url, apiKey) },
+                enabled = name.isNotBlank() && (url.startsWith("https://", true) || url.startsWith("http://", true))
+            ) {
+                Text("Qo'shish")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Bekor qilish")
+            }
+        }
+    )
 }
 
 @Composable

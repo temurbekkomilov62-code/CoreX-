@@ -190,6 +190,45 @@ object ScreenAgentBridge {
         return service.scrollScreen(direction)
     }
 
+    suspend fun longPressElement(
+        index: Int? = null,
+        textQuery: String? = null,
+        x: Int? = null,
+        y: Int? = null,
+        durationMs: Long = 750L
+    ): ScreenActionOutcome {
+        val service = activeService()
+            ?: return ScreenActionOutcome(
+                success = false,
+                message = "CoreX Ekran Agenti (Accessibility) yoqilmagan."
+            )
+        return service.longPressElement(index, textQuery, x, y, durationMs)
+    }
+
+    suspend fun swipeCoordinates(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        durationMs: Long = 360L
+    ): ScreenActionOutcome {
+        val service = activeService()
+            ?: return ScreenActionOutcome(
+                success = false,
+                message = "CoreX Ekran Agenti (Accessibility) yoqilmagan."
+            )
+        return service.swipeCoordinates(x1, y1, x2, y2, durationMs)
+    }
+
+    suspend fun waitForText(query: String, timeoutMs: Long = 6000L): ScreenReadOutcome {
+        val service = activeService()
+            ?: return ScreenReadOutcome(
+                success = false,
+                summary = "CoreX Ekran Agenti (Accessibility) yoqilmagan."
+            )
+        return service.waitForTextOnScreen(query, timeoutMs)
+    }
+
     suspend fun performGlobalAction(action: String): ScreenActionOutcome {
         val service = activeService()
             ?: return ScreenActionOutcome(
