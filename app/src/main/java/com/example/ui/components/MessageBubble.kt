@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,25 +25,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +64,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,10 +143,12 @@ private fun UserMessageBubble(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.End
     ) {
         if (!message.imagePath.isNullOrBlank()) {
@@ -148,11 +159,11 @@ private fun UserMessageBubble(
                 modifier = Modifier
                     .widthIn(max = 260.dp)
                     .height(170.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(18.dp)
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        RoundedCornerShape(20.dp)
                     )
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -160,25 +171,25 @@ private fun UserMessageBubble(
 
         if (!message.attachmentName.isNullOrBlank()) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.padding(bottom = 6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Description,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = message.attachmentName,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -186,59 +197,95 @@ private fun UserMessageBubble(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 1.dp,
-            modifier = Modifier
-                .widthIn(max = 520.dp)
-                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
-                .clickable { onCopyText(message.text) }
-        ) {
-            Text(
-                text = message.text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-            )
-        }
-
         Row(
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(
-                onClick = onEdit,
-                modifier = Modifier.testTag("edit_user_msg_${message.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Tahrirlash",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.testTag("user_msg_menu_${message.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Xabar amallari",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Nusxalash") },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onCopyText(message.text)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Tahrirlash") },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Edit, contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onEdit()
+                        },
+                        modifier = Modifier.testTag("edit_user_msg_${message.id}")
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Qayta yuborish") },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onResend()
+                        },
+                        modifier = Modifier.testTag("resend_user_msg_${message.id}")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "O'chirish",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        },
+                        modifier = Modifier.testTag("delete_user_msg_${message.id}")
+                    )
+                }
             }
-            IconButton(
-                onClick = onResend,
-                modifier = Modifier.testTag("resend_user_msg_${message.id}")
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .widthIn(max = 500.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable { onCopyText(message.text) }
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Qayta yuborish",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.testTag("delete_user_msg_${message.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "O'chirish",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                Text(
+                    text = message.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
                 )
             }
         }
@@ -262,6 +309,7 @@ private fun ModelMessageBlock(
     onShareMediaFile: (path: String, name: String, mimeType: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val trace = remember(message.traceJson) { AgentTrace.fromJson(message.traceJson) }
     var traceExpanded by remember { mutableStateOf(false) }
 
@@ -270,99 +318,23 @@ private fun ModelMessageBlock(
             .fillMaxWidth()
             .padding(vertical = 8.dp)
     ) {
-        // Header row: Gemini spark emblem + CoreX + Perplexity-style trace pill
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(CoreXBrandTokens.sparkGradient))
-                    .padding(1.5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = "CoreX javobi",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-            Text(
-                text = "CoreX",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            if (trace != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    onClick = { traceExpanded = !traceExpanded },
-                    modifier = Modifier
-                        .heightIn(min = 36.dp)
-                        .testTag("trace_toggle_${message.id}")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        val toolCount = trace.toolSteps.size
-                        val modelLabel = formatTraceModelLabel(trace.modelName, trace.usedFallback)
-                        val label = buildString {
-                            append(modelLabel)
-                            append(" • ${trace.totalLatencyMs} ms")
-                            if (toolCount > 0) {
-                                append(" • $toolCount amal")
-                            }
-                        }
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = if (traceExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = "Agent izini ochish",
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Perplexity-style horizontal source/tool step pills when tools were executed
+        // Minimal tool-step pills when external tools executed, keeping simple replies clean like Gemini
         if (trace != null && trace.toolSteps.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 trace.toolSteps.forEach { step ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(
                             1.dp,
                             if (step.success) {
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                             } else {
                                 MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
                             }
@@ -390,18 +362,17 @@ private fun ModelMessageBlock(
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         AnimatedVisibility(visible = traceExpanded && trace != null) {
             trace?.let { t ->
                 TraceDetailCard(
                     trace = t,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(bottom = 10.dp)
                 )
             }
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         MarkdownTextRenderer(
             text = message.text,
@@ -463,20 +434,65 @@ private fun ModelMessageBlock(
             )
         }
 
+        // Crisp Gemini action bar: Regenerate, Share, Copy, More/Trace, VolumeUp
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.padding(top = 6.dp)
         ) {
+            if (isLastModelMessage) {
+                IconButton(
+                    onClick = onRegenerate,
+                    modifier = Modifier.testTag("regenerate_msg_${message.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = "Javobni qayta yaratish",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, message.text)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Javobni ulashish"))
+                },
+                modifier = Modifier.testTag("share_msg_${message.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = "Ulashish",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             IconButton(
                 onClick = { onCopyText(message.text) },
                 modifier = Modifier.testTag("copy_msg_${message.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
+                    imageVector = Icons.Outlined.ContentCopy,
                     contentDescription = "Javobni nusxalash",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
+            }
+            if (trace != null) {
+                IconButton(
+                    onClick = { traceExpanded = !traceExpanded },
+                    modifier = Modifier.testTag("trace_toggle_${message.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Model va jarayon izi",
+                        tint = if (traceExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             IconButton(
                 onClick = { onSpeakText(message.text) },
@@ -486,31 +502,19 @@ private fun ModelMessageBlock(
                     imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = "Ovozda eshitish",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
-            }
-            if (isLastModelMessage) {
-                IconButton(
-                    onClick = onRegenerate,
-                    modifier = Modifier.testTag("regenerate_msg_${message.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Javobni qayta yaratish",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
 
-        // Perplexity-style follow-up chips on latest response
         if (isLastModelMessage) {
-            Spacer(modifier = Modifier.height(4.dp))
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                modifier = Modifier.padding(bottom = 8.dp)
+            Text(
+                text = "CoreX — AI va u xato qilishi mumkin.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 10.dp)
             )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -521,7 +525,10 @@ private fun ModelMessageBlock(
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                        ),
                         onClick = { onFollowUpClick(suggestion) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)

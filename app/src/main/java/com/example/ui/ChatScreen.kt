@@ -52,6 +52,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
@@ -63,14 +64,19 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Token
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
@@ -965,7 +971,7 @@ private fun ChatScaffoldBody(
                             modifier = Modifier.testTag("top_menu_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Menu,
+                                imageVector = Icons.Rounded.DragHandle,
                                 contentDescription = stringResource(R.string.action_open_drawer)
                             )
                         }
@@ -974,8 +980,7 @@ private fun ChatScaffoldBody(
                 title = {
                     Surface(
                         onClick = onOpenProviders,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = Color.Transparent,
                         shape = CircleShape,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -983,39 +988,33 @@ private fun ChatScaffoldBody(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(CoreXBrandTokens.sparkGradient))
+                            Text(
+                                text = uiState.activeSession?.title
+                                    ?: uiState.activeProject?.takeIf { !it.isBuiltIn }?.name
+                                    ?: UnifiedAgentBrain.DISPLAY_TITLE,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Column(
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.weight(1f, fill = false)
-                            ) {
-                                Text(
-                                    text = uiState.activeSession?.title
-                                        ?: uiState.activeProject?.takeIf { !it.isBuiltIn }?.name
-                                        ?: UnifiedAgentBrain.DISPLAY_TITLE,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${uiState.settings.selectedProvider.displayName} • ${uiState.settings.selectedModel}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Text(
+                                text = if (uiState.settings.selectedProvider == AiProvider.COREX_KEYLESS) {
+                                    "Avtomatik"
+                                } else {
+                                    uiState.settings.selectedProvider.displayName
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = "AI provayder va modelni tanlash",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1034,52 +1033,39 @@ private fun ChatScaffoldBody(
                             )
                         }
                     }
-                    Surface(
-                        onClick = onOpenSettings,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .padding(vertical = 6.dp)
-                            .testTag("top_token_pill")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Token,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = uiState.settings.formattedTotalTokens(),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.testTag("top_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Sozlamalar",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     IconButton(
                         onClick = onNewChat,
                         modifier = Modifier.testTag("top_new_chat_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.action_new_chat)
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.action_new_chat),
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
+                    }
+                    val avatarInitial = uiState.accountDisplayName
+                        .trim()
+                        .firstOrNull { it.isLetterOrDigit() }
+                        ?.uppercaseChar()
+                        ?.toString()
+                        ?: "C"
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("top_settings_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = avatarInitial,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                     }
                 }
             )
@@ -1087,8 +1073,20 @@ private fun ChatScaffoldBody(
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                    containerColor = MaterialTheme.colorScheme.surface
                 ) {
+                    NavigationBarItem(
+                        selected = uiState.activeTab == MainTab.CHAT,
+                        onClick = { onSelectMainTab(MainTab.CHAT) },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.ChatBubbleOutline,
+                                contentDescription = "Chat"
+                            )
+                        },
+                        label = { Text("Chat") },
+                        modifier = Modifier.testTag("nav_tab_chat")
+                    )
                     NavigationBarItem(
                         selected = uiState.activeTab == MainTab.AGENT_ROOM,
                         onClick = { onSelectMainTab(MainTab.AGENT_ROOM) },
@@ -1102,16 +1100,16 @@ private fun ChatScaffoldBody(
                         modifier = Modifier.testTag("nav_tab_agent_room")
                     )
                     NavigationBarItem(
-                        selected = uiState.activeTab == MainTab.CHAT,
-                        onClick = { onSelectMainTab(MainTab.CHAT) },
+                        selected = false,
+                        onClick = onOpenMediaStudio,
                         icon = {
                             Icon(
-                                imageVector = Icons.Rounded.ChatBubbleOutline,
-                                contentDescription = "Suhbatlar"
+                                imageVector = Icons.Rounded.Movie,
+                                contentDescription = "Studio"
                             )
                         },
-                        label = { Text("Suhbatlar") },
-                        modifier = Modifier.testTag("nav_tab_chat")
+                        label = { Text("Studio") },
+                        modifier = Modifier.testTag("nav_tab_media_studio")
                     )
                 }
             }
@@ -1158,6 +1156,7 @@ private fun ChatScaffoldBody(
                             onStarterClick = onStarterClick,
                             onOpenToolsClick = onOpenTools,
                             onOpenProvidersClick = onOpenProviders,
+                            accountDisplayName = uiState.accountDisplayName,
                             activeModelLabel = "${uiState.settings.selectedProvider.displayName} • ${uiState.settings.selectedModel}",
                             morningBriefingTime = uiState.settings.morningBriefingTime,
                             latestBriefingText = uiState.settings.latestBriefingText,
@@ -1244,6 +1243,7 @@ private fun ChatScaffoldBody(
                     onPickImage = onPickImage,
                     onTakePhoto = onTakePhoto,
                     onPickDocument = onPickDocument,
+                    onOpenMediaStudio = onOpenMediaStudio,
                     onClearPendingImage = onClearPendingImage,
                     onClearPendingAttachment = onClearPendingAttachment,
                     onMicClick = onMicClick,
@@ -1253,7 +1253,7 @@ private fun ChatScaffoldBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 760.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                 )
             }
         }
@@ -1442,6 +1442,7 @@ private fun ErrorStatusCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatComposer(
     text: String,
@@ -1454,6 +1455,7 @@ private fun ChatComposer(
     onPickImage: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickDocument: () -> Unit,
+    onOpenMediaStudio: () -> Unit,
     onClearPendingImage: () -> Unit,
     onClearPendingAttachment: () -> Unit,
     onMicClick: () -> Unit,
@@ -1463,6 +1465,7 @@ private fun ChatComposer(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    var showAttachSheet by remember { mutableStateOf(false) }
     val activeHalo = isGenerating || isListening || isFocused
     val haloTransition = rememberInfiniteTransition(label = "ComposerHalo2027")
     val haloSweep by haloTransition.animateFloat(
@@ -1478,7 +1481,7 @@ private fun ChatComposer(
     val borderBrush = if (activeHalo) {
         Brush.linearGradient(
             colors = CoreXBrandTokens.sparkGradient.map {
-                it.copy(alpha = if (isGenerating || isListening) 0.92f else 0.65f)
+                it.copy(alpha = if (isGenerating || isListening) 0.90f else 0.55f)
             },
             start = Offset(haloSweep * 320f, 0f),
             end = Offset(haloSweep * 320f + 280f, 160f)
@@ -1486,26 +1489,30 @@ private fun ChatComposer(
     } else {
         Brush.linearGradient(
             listOf(
-                MaterialTheme.colorScheme.outlineVariant,
-                MaterialTheme.colorScheme.outlineVariant
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
             )
         )
     }
 
+    val canSend = text.isNotBlank() ||
+        !pendingImagePath.isNullOrBlank() ||
+        pendingAttachment != null
+
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(if (activeHalo) 1.5.dp else 1.dp, borderBrush),
-        tonalElevation = if (activeHalo) 5.dp else 2.dp,
-        shadowElevation = if (activeHalo) 6.dp else 2.dp,
+        tonalElevation = if (activeHalo) 4.dp else 1.dp,
+        shadowElevation = if (activeHalo) 8.dp else 4.dp,
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             AnimatedVisibility(visible = isListening) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1536,7 +1543,7 @@ private fun ChatComposer(
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .size(84.dp)
+                        .size(76.dp)
                 ) {
                     AsyncImage(
                         model = File(pendingImagePath),
@@ -1607,169 +1614,260 @@ private fun ChatComposer(
                 }
             }
 
-            OutlinedTextField(
-                value = text,
-                onValueChange = onTextChanged,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.composer_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                maxLines = 5,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent
-                ),
+            // Single clean Gemini/Claude floating pill row: (+) [Input] [Mic] [Voice/Send]
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { isFocused = it.isFocused }
-                    .testTag("chat_composer_input")
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onPickImage,
-                        modifier = Modifier.testTag("attach_image_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = stringResource(R.string.action_attach_photo),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = onTakePhoto,
-                        modifier = Modifier.testTag("camera_capture_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CameraAlt,
-                            contentDescription = stringResource(R.string.action_take_photo),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = onPickDocument,
-                        modifier = Modifier.testTag("attach_file_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AttachFile,
-                            contentDescription = "Fayl yoki PDF biriktirish",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                IconButton(
+                    onClick = { showAttachSheet = true },
+                    modifier = Modifier.testTag("composer_plus_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Rasm, fayl yoki studio qo'shish",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(
-                        onClick = onMicClick,
-                        modifier = Modifier.testTag("voice_mic_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                            contentDescription = stringResource(R.string.action_voice_input),
-                            tint = if (isListening) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.secondary
-                            }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = onTextChanged,
+                    placeholder = {
+                        Text(
+                            text = "CoreX'ga yozing...",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
+                    },
+                    maxLines = 5,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .testTag("chat_composer_input")
+                )
 
+                IconButton(
+                    onClick = onMicClick,
+                    modifier = Modifier.testTag("voice_mic_button")
+                ) {
+                    Icon(
+                        imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.action_voice_input),
+                        tint = if (isListening) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+
+                if (isGenerating) {
+                    IconButton(
+                        onClick = onStopGeneration,
+                        modifier = Modifier.testTag("stop_generation_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.errorContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = stringResource(R.string.action_stop),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else if (canSend) {
+                    val sendScale by animateFloatAsState(
+                        targetValue = 1.04f,
+                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                        label = "SendBtnScale"
+                    )
+                    IconButton(
+                        onClick = onSendClick,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = sendScale
+                                scaleY = sendScale
+                            }
+                            .testTag("send_message_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(CoreXBrandTokens.ctaBrush()),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = stringResource(R.string.action_send),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else {
                     IconButton(
                         onClick = onLiveVoiceClick,
                         modifier = Modifier.testTag("composer_live_voice_button")
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.GraphicEq,
                                 contentDescription = "Jonli ovozli suhbat",
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier
-                                    .padding(7.dp)
-                                    .size(18.dp)
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(19.dp)
                             )
-                        }
-                    }
-
-                    if (isGenerating) {
-                        IconButton(
-                            onClick = onStopGeneration,
-                            modifier = Modifier.testTag("stop_generation_button")
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.errorContainer
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Stop,
-                                    contentDescription = stringResource(R.string.action_stop),
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(8.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        val canSend = text.isNotBlank() ||
-                            !pendingImagePath.isNullOrBlank() ||
-                            pendingAttachment != null
-                        val sendScale by animateFloatAsState(
-                            targetValue = if (canSend) 1.05f else 0.94f,
-                            animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                            label = "SendBtnScale"
-                        )
-                        IconButton(
-                            onClick = onSendClick,
-                            enabled = canSend,
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    scaleX = sendScale
-                                    scaleY = sendScale
-                                }
-                                .testTag("send_message_button")
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .then(
-                                        if (canSend) {
-                                            Modifier.background(CoreXBrandTokens.ctaBrush())
-                                        } else {
-                                            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        }
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = stringResource(R.string.action_send),
-                                    tint = if (canSend) {
-                                        Color.White
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
                         }
                     }
                 }
             }
+        }
+    }
+
+    // Gemini-style Clean Attachment Sheet (Kamera, Fayl, Suratlar, Media Studio)
+    if (showAttachSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAttachSheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ComposerTileAction(
+                        icon = Icons.Rounded.CameraAlt,
+                        label = "Kamera",
+                        testTag = "camera_capture_button",
+                        onClick = {
+                            showAttachSheet = false
+                            onTakePhoto()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ComposerTileAction(
+                        icon = Icons.Rounded.UploadFile,
+                        label = "Fayl / PDF",
+                        testTag = "attach_file_button",
+                        onClick = {
+                            showAttachSheet = false
+                            onPickDocument()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ComposerTileAction(
+                        icon = Icons.Rounded.PhotoLibrary,
+                        label = "Suratlar",
+                        testTag = "attach_image_button",
+                        onClick = {
+                            showAttachSheet = false
+                            onPickImage()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Surface(
+                    onClick = {
+                        showAttachSheet = false
+                        onOpenMediaStudio()
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("composer_media_studio_tile")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Movie,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Media Studio: Rasm, PDF/Word, MP4 Video yaratish",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposerTileAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .heightIn(min = 92.dp)
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

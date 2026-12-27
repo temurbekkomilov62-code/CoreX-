@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,13 +15,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Power
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
@@ -30,6 +48,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Movie
@@ -70,6 +89,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AccentStyle
 import com.example.data.AppLanguage
@@ -462,429 +483,547 @@ fun SettingsSheet(
     onDismiss: () -> Unit
 ) {
     var tavilyInput by remember(settings.tavilyApiKey) { mutableStateOf(settings.tavilyApiKey) }
+    var expandedSection by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val toggleSection: (String) -> Unit = { key ->
+        expandedSection = if (expandedSection == key) null else key
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "CoreX Sozlamalari",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-            )
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                onClick = onOpenProviderSheet,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_open_providers_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "AI Provayder va Model",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Text(
-                            text = "${settings.selectedProvider.displayName} • ${settings.selectedModel}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "Tanlash",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Mavzu rejimi",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ThemePreference.entries.forEach { pref ->
-                        FilterChip(
-                            selected = settings.theme == pref,
-                            onClick = { onThemeChanged(pref) },
-                            label = { Text(pref.labelUz) },
-                            modifier = Modifier.testTag("theme_chip_${pref.name}")
-                        )
-                    }
-                }
-                Text(
-                    text = "Rang uslubi",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    AccentStyle.entries.forEach { style ->
-                        FilterChip(
-                            selected = settings.accentStyle == style,
-                            onClick = { onAccentStyleChanged(style) },
-                            label = { Text(style.label) },
-                            modifier = Modifier.testTag("accent_style_${style.name}")
-                        )
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-                onClick = onOpenConnectorsSheet,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_open_connectors_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Connectors (${settings.activeConnectorsCount()} faol)",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Text(
-                            text = "Google Drive, Gmail, Calendar, GitHub, Telegram, Webhook",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "Ochish",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "OpenJarvis Model Rejimi",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                SpeedPreference.entries.forEach { speed ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (settings.speedPreference == speed) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (settings.speedPreference == speed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        onClick = { onSpeedChanged(speed) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = speed.labelUz,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                            Text(
-                                text = speed.descUz,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
+            // Gemini Settings Top Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Javoblarni ovozda o'qish (TTS)",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = "AI javob berishi bilan avtomatik ovozda eshittirish",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = settings.autoSpeakReplies,
-                    onCheckedChange = onAutoSpeakChanged,
-                    modifier = Modifier.testTag("settings_tts_switch")
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Web Search Settings
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Kalitsiz veb-qidiruv",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = "DuckDuckGo va Wikipedia orqali jonli qidiruv",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = settings.keylessWebSearchEnabled,
-                    onCheckedChange = onKeylessWebSearchChanged,
-                    modifier = Modifier.testTag("settings_web_search_switch")
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Muloqot va ovoz tili",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    AppLanguage.entries.forEach { lang ->
-                        FilterChip(
-                            selected = settings.appLanguage == lang,
-                            onClick = { onLanguageChanged(lang) },
-                            label = { Text("${lang.shortLabel} • ${lang.displayName}") },
-                            modifier = Modifier.testTag("settings_lang_${lang.name}")
-                        )
-                    }
-                }
-            }
-
-            TokenUsageSettingsCard(
-                settings = settings,
-                onSelectLimit = onSelectTokenLimit,
-                onResetTokens = onResetTokens
-            )
-
-            VoiceSettingsCard(
-                settings = settings,
-                onSaveTtsConfig = onSaveTtsConfig
-            )
-
-            MorningBriefingSettingsCard(
-                settings = settings,
-                isBriefingLoading = isBriefingLoading,
-                onSaveBriefingConfig = onSaveBriefingConfig,
-                onGenerateBriefingNow = onGenerateBriefingNow
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = tavilyInput,
-                    onValueChange = { tavilyInput = it },
-                    label = { Text("Tavily API Key (ixtiyoriy)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = { onSaveTavilyKey(tavilyInput) },
-                    modifier = Modifier.testTag("save_tavily_key_button")
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("settings_close_button")
                 ) {
-                    Text("Saqlash")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Orqaga"
+                    )
+                }
+                Text(
+                    text = "Sozlamalar",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 48.dp)
+                )
+            }
+
+            // Group 1: Account & Usage Limits (Screenshot 4 top card)
+            SettingsGroupCard {
+                SettingsRowItem(
+                    icon = Icons.Outlined.PersonOutline,
+                    title = "Hisobni boshqarish",
+                    trailingValue = accountDisplayName.ifBlank { "$cloudSyncedCount bulutda" },
+                    expanded = expandedSection == "account",
+                    testTag = "settings_row_account",
+                    onClick = { toggleSection("account") }
+                )
+                AnimatedVisibility(visible = expandedSection == "account") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Firebase Cloud Sync ($cloudSyncedCount yozuv)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                Text(
+                                    text = accountEmail.ifBlank { accountDisplayName.ifBlank { "Google hisobi ulangan" } },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (!cloudSyncStatusMessage.isNullOrBlank()) {
+                            Text(
+                                text = cloudSyncStatusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onSyncCloudNow,
+                                enabled = !isCloudSyncing,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_cloud_sync_button")
+                            ) {
+                                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(if (isCloudSyncing) "Sinxronlanmoqda..." else "Bulutga saqlash")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onDismiss()
+                                    onSignOut()
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_sign_out_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Chiqish")
+                            }
+                        }
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Schedule,
+                    title = "Foydalanish limitlari",
+                    trailingValue = settings.formattedTotalTokens(),
+                    expanded = expandedSection == "limits",
+                    testTag = "settings_row_limits",
+                    onClick = { toggleSection("limits") }
+                )
+                AnimatedVisibility(visible = expandedSection == "limits") {
+                    Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                        TokenUsageSettingsCard(
+                            settings = settings,
+                            onSelectLimit = onSelectTokenLimit,
+                            onResetTokens = onResetTokens
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Section Title
+            Text(
+                text = "Sozlamalar",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
 
-            // Security Guardrail: Blocked Apps
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
-                onClick = onOpenBlockedAppsSheet,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_blocked_apps_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Bloklangan ilovalar (${settings.blockedAppKeywords.size})",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+            // Group 2: Main Settings List (Screenshot 4 bottom card)
+            SettingsGroupCard {
+                SettingsRowItem(
+                    icon = Icons.Outlined.Notifications,
+                    title = "Bildirishnomalar",
+                    trailingValue = if (settings.morningBriefingEnabled) "Yoqiq" else "O'chiq",
+                    expanded = expandedSection == "notifications",
+                    testTag = "settings_row_notifications",
+                    onClick = { toggleSection("notifications") }
+                )
+                AnimatedVisibility(visible = expandedSection == "notifications") {
+                    Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                        MorningBriefingSettingsCard(
+                            settings = settings,
+                            isBriefingLoading = isBriefingLoading,
+                            onSaveBriefingConfig = onSaveBriefingConfig,
+                            onGenerateBriefingNow = onGenerateBriefingNow
                         )
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.AutoAwesome,
+                    title = "AI Provayder va Modellar",
+                    trailingValue = settings.selectedModel.take(16),
+                    expanded = false,
+                    testTag = "settings_open_providers_button",
+                    onClick = onOpenProviderSheet
+                )
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Tune,
+                    title = "Vazifa rejimi",
+                    trailingValue = settings.speedPreference.labelUz,
+                    expanded = expandedSection == "speed",
+                    testTag = "settings_row_speed",
+                    onClick = { toggleSection("speed") }
+                )
+                AnimatedVisibility(visible = expandedSection == "speed") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SpeedPreference.entries.forEach { speed ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (settings.speedPreference == speed) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (settings.speedPreference == speed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                onClick = { onSpeedChanged(speed) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = speed.labelUz,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                    Text(
+                                        text = speed.descUz,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Power,
+                    title = "Connectors",
+                    trailingValue = "${settings.activeConnectorsCount()} faol",
+                    expanded = false,
+                    testTag = "settings_open_connectors_button",
+                    onClick = onOpenConnectorsSheet
+                )
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.DarkMode,
+                    title = "Mavzu",
+                    trailingValue = settings.theme.labelUz,
+                    expanded = expandedSection == "theme",
+                    testTag = "settings_row_theme",
+                    onClick = { toggleSection("theme") }
+                )
+                AnimatedVisibility(visible = expandedSection == "theme") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemePreference.entries.forEach { pref ->
+                                FilterChip(
+                                    selected = settings.theme == pref,
+                                    onClick = { onThemeChanged(pref) },
+                                    label = { Text(pref.labelUz) },
+                                    modifier = Modifier.testTag("theme_chip_${pref.name}")
+                                )
+                            }
+                        }
                         Text(
-                            text = "Bank va to'lov ilovalarini himoyalash",
+                            text = "Rang uslubi",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            AccentStyle.entries.forEach { style ->
+                                FilterChip(
+                                    selected = settings.accentStyle == style,
+                                    onClick = { onAccentStyleChanged(style) },
+                                    label = { Text(style.label) },
+                                    modifier = Modifier.testTag("accent_style_${style.name}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.RecordVoiceOver,
+                    title = "Ovoz",
+                    trailingValue = settings.appLanguage.shortLabel,
+                    expanded = expandedSection == "voice",
+                    testTag = "settings_row_voice",
+                    onClick = { toggleSection("voice") }
+                )
+                AnimatedVisibility(visible = expandedSection == "voice") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Javoblarni ovozda o'qish (TTS)",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Avtomatik ovozda eshittirish",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.autoSpeakReplies,
+                                onCheckedChange = onAutoSpeakChanged,
+                                modifier = Modifier.testTag("settings_tts_switch")
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            AppLanguage.entries.forEach { lang ->
+                                FilterChip(
+                                    selected = settings.appLanguage == lang,
+                                    onClick = { onLanguageChanged(lang) },
+                                    label = { Text("${lang.shortLabel} • ${lang.displayName}") },
+                                    modifier = Modifier.testTag("settings_lang_${lang.name}")
+                                )
+                            }
+                        }
+                        VoiceSettingsCard(
+                            settings = settings,
+                            onSaveTtsConfig = onSaveTtsConfig
+                        )
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.CloudDownload,
+                    title = "Media va Zaxira",
+                    trailingValue = "JSON",
+                    expanded = expandedSection == "backup",
+                    testTag = "settings_row_backup",
+                    onClick = { toggleSection("backup") }
+                )
+                AnimatedVisibility(visible = expandedSection == "backup") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Suhbatlar, xotira, eslatmalar va artefaktlarni JSON faylga saqlash yoki tiklash",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    Text(
-                        text = "Boshqarish",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Firebase Cloud Sync & Account
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudDone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Firebase Cloud Sync ($cloudSyncedCount yozuv)",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                            Text(
-                                text = accountEmail.ifBlank { accountDisplayName.ifBlank { "Google hisobi ulangan" } },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (!cloudSyncStatusMessage.isNullOrBlank()) {
-                        Text(
-                            text = cloudSyncStatusMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
                         Button(
-                            onClick = onSyncCloudNow,
-                            enabled = !isCloudSyncing,
+                            onClick = onExportBackup,
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .testTag("settings_cloud_sync_button")
+                                .testTag("export_backup_button")
                         ) {
-                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.size(6.dp))
-                            Text(if (isCloudSyncing) "Sinxronlanmoqda..." else "Bulutga saqlash")
+                            Text("Zaxira nusxasini saqlash (JSON)")
                         }
                         OutlinedButton(
-                            onClick = {
-                                onDismiss()
-                                onSignOut()
-                            },
+                            onClick = onImportBackup,
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .testTag("settings_sign_out_button")
+                                .testTag("import_backup_button")
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.size(6.dp))
-                            Text("Chiqish")
+                            Text("Zaxira nusxasidan tiklash (JSON)")
+                        }
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Shield,
+                    title = "Qurilma boshqaruvi",
+                    trailingValue = "${settings.blockedAppKeywords.size} blok",
+                    expanded = false,
+                    testTag = "settings_blocked_apps_button",
+                    onClick = onOpenBlockedAppsSheet
+                )
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Public,
+                    title = "Brauzer",
+                    trailingValue = if (settings.keylessWebSearchEnabled) "Yoqiq" else "O'chiq",
+                    expanded = expandedSection == "browser",
+                    testTag = "settings_row_browser",
+                    onClick = { toggleSection("browser") }
+                )
+                AnimatedVisibility(visible = expandedSection == "browser") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Kalitsiz veb-qidiruv",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "DuckDuckGo va Wikipedia orqali jonli qidiruv",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.keylessWebSearchEnabled,
+                                onCheckedChange = onKeylessWebSearchChanged,
+                                modifier = Modifier.testTag("settings_web_search_switch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = tavilyInput,
+                                onValueChange = { tavilyInput = it },
+                                label = { Text("Tavily API Key (ixtiyoriy)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { onSaveTavilyKey(tavilyInput) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("save_tavily_key_button")
+                            ) {
+                                Text("Saqlash")
+                            }
                         }
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // JSON Backup & Restore
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Zaxira nusxa (JSON)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Suhbatlar, xotira, eslatmalar va artefaktlarni bitta JSON faylga saqlash yoki tiklash",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = onExportBackup,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("export_backup_button")
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Zaxira nusxasini saqlash (JSON)")
-                }
-                OutlinedButton(
-                    onClick = onImportBackup,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("import_backup_button")
-                ) {
-                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Zaxira nusxasidan tiklash (JSON)")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsHairlineDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        modifier = Modifier.padding(horizontal = 18.dp)
+    )
+}
+
+@Composable
+private fun SettingsRowItem(
+    icon: ImageVector,
+    title: String,
+    trailingValue: String? = null,
+    expanded: Boolean = false,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (!trailingValue.isNullOrBlank()) {
+            Text(
+                text = trailingValue,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 6.dp)
+            )
+        }
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
