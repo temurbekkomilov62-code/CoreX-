@@ -1418,6 +1418,13 @@ private fun ErrorStatusCard(
     onSwitchKeyless: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val isAppCheckError = message.contains("App Check", ignoreCase = true)
+    val debugToken = remember(isAppCheckError) {
+        if (isAppCheckError) com.example.ai.getLocalAppCheckDebugToken(context) else null
+    }
+    var tokenCopied by remember(debugToken) { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.errorContainer,
@@ -1441,6 +1448,48 @@ private fun ErrorStatusCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
+            }
+            if (isAppCheckError) {
+                Text(
+                    text = if (debugToken != null) {
+                        "Telefoningizdagi debug APK tokeni Firebase App Check'da ro'yxatdan o'tmagan. Tokenni nusxalab Firebase Console → App Check → Manage debug tokens ga qo'shing (yoki Sozlamalarda API provayder tanlang)."
+                    } else {
+                        "App Check tokeni tasdiqlanmadi. Firebase Console → App Check bo'limida debug tokenni ro'yxatdan o'tkazing yoki Sozlamalarda API provayder tanlang."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.88f)
+                )
+                if (debugToken != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+                        ) {
+                            Text(
+                                text = debugToken,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", debugToken))
+                                    tokenCopied = true
+                                },
+                                modifier = Modifier.testTag("copy_app_check_token_button")
+                            ) {
+                                Text(if (tokenCopied) "Nusxalandi" else "Nusxalash")
+                            }
+                        }
+                    }
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.End,

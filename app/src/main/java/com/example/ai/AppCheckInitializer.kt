@@ -68,3 +68,23 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }
+
+/**
+ * Returns the device's local App Check debug secret in debug builds so users
+ * testing a standalone GitHub-built debug APK on a physical phone can copy
+ * and register it under Firebase App Check debug tokens.
+ */
+fun getLocalAppCheckDebugToken(context: Context): String? {
+    if (!BuildConfig.DEBUG) return null
+    return runCatching {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val prefs = context.getSharedPreferences(
+            "$DEBUG_STORE_PREFIX$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        prefs.getString(DEBUG_SECRET_KEY, null)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+}
