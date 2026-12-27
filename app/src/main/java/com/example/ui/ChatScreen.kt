@@ -1452,9 +1452,9 @@ private fun ErrorStatusCard(
             if (isAppCheckError) {
                 Text(
                     text = if (debugToken != null) {
-                        "Telefoningizdagi debug APK tokeni Firebase App Check'da ro'yxatdan o'tmagan. Tokenni nusxalab Firebase Console → App Check → Manage debug tokens ga qo'shing (yoki Sozlamalarda API provayder tanlang)."
+                        "Telefoningizdagi debug APK tokeni Firebase App Check'da ro'yxatdan o'tmagan. Tokenni nusxalab Firebase Console → App Check → Apps → com.aistudio.ziyoai.kqmxrt → Manage debug tokens ga qo'shing."
                     } else {
-                        "App Check tokeni tasdiqlanmadi. Firebase Console → App Check bo'limida debug tokenni ro'yxatdan o'tkazing yoki Sozlamalarda API provayder tanlang."
+                        "App Check tokeni tasdiqlanmadi. Firebase Console → App Check bo'limida debug tokenni ro'yxatdan o'tkazing yoki boshqa API provayder tanlang."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.88f)
