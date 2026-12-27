@@ -304,7 +304,7 @@ fun VoiceSettingsCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "O'zbekcha ovoz (API kalitsiz): CoreX AI (gemini-3.1-flash-tts) telefonda uz-UZ ovoz paketi bo'lmasa ham tabiiy o'zbek tilida gapiradi. Ovozli kiritish ham kalitsiz AI orqali ishlaydi.",
+                        text = "O'zbekcha ovoz (gemini-3.1-flash-tts): telefonda uz-UZ ovoz paketi bo'lmasa ham tabiiy o'zbek tilida gapiradi.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(10.dp)

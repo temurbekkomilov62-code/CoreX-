@@ -278,7 +278,7 @@ fun MediaStudioSheet(
     var vidTitle by remember { mutableStateOf("") }
     var vidScenes by remember {
         mutableStateOf(
-            "Kirish | CoreX AI bilan tez va aqlli ishlang\nAsosiy qism | Kalitsiz rejim va barcha API modellar bitta ilovada\nXulosa | Bugunoq sinab ko'ring"
+            "Kirish | CoreX AI bilan tez va aqlli ishlang\nAsosiy qism | Chat ichida rasm, fayl va video yaratish bitta ilovada\nXulosa | Bugunoq sinab ko'ring"
         )
     }
     var vidOrientation by remember { mutableStateOf("portrait") }
@@ -308,7 +308,7 @@ fun MediaStudioSheet(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "Kalitsiz va istalgan API rejimida ham doim ishlaydi",
+                        text = "Chat ichida yaratiladi — istalgan API rejimida ishlaydi",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -376,7 +376,7 @@ fun MediaStudioSheet(
                     )
                     Text(
                         text = when (selectedTab) {
-                            0 -> "Kalitsiz Nano Banana modeli orqali rasm yaratadi (tashqi API da rasm funksiyasi bo'lmasa ham)."
+                            0 -> "AI rasm yaratish va tahrirlash (barcha API modellar bilan ishlaydi)."
                             1 -> "Qurilmada haqiqiy PDF, Word (.doc), HTML, CSV, JSON yoki kod fayli yaratib yuklab beradi."
                             else -> "Qurilmada haqiqiy MP4 (H.264) video yig'adi — chatda ko'rish va Galereyaga saqlash mumkin."
                         },
@@ -530,7 +530,7 @@ fun MediaStudioSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Fon uchun AI rasm ham qo'shish (kalitsiz)",
+                            text = "Fon uchun AI rasm ham qo'shish",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )

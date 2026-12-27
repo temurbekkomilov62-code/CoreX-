@@ -88,8 +88,7 @@ import kotlinx.coroutines.delay
 
 private enum class HomePillMode(val label: String) {
     CHAT("Chat"),
-    TASKS("Vazifa"),
-    STUDIO("Studio")
+    TASKS("Vazifa")
 }
 
 private data class StarterPrompt(
@@ -103,23 +102,23 @@ private data class StarterPrompt(
 
 private val homeStarterPrompts = listOf(
     StarterPrompt(
-        category = HomePillMode.STUDIO,
+        category = HomePillMode.TASKS,
         title = "Rasm yaratish",
-        subtitle = "AI rasm chizib Galereyada saqlash",
+        subtitle = "Chat ichida AI rasm chizish",
         prompt = "Toshkentning zamonaviy kechki manzarasi va neon chiroqlar bilan bezatilgan futuristik ko'cha rasmini chizib ber.",
         icon = Icons.Rounded.Image,
         accentTint = { MaterialTheme.colorScheme.primary }
     ),
     StarterPrompt(
-        category = HomePillMode.STUDIO,
+        category = HomePillMode.TASKS,
         title = "PDF / Word fayl",
-        subtitle = "Tayyor hujjat yaratib yuklab olish",
+        subtitle = "Chat ichida hujjat yaratish",
         prompt = "Biznes loyiha rejasi haqida 1 sahifalik chiroyli PDF fayl yaratib yuklab ber.",
         icon = Icons.Rounded.Description,
         accentTint = { MaterialTheme.colorScheme.secondary }
     ),
     StarterPrompt(
-        category = HomePillMode.STUDIO,
+        category = HomePillMode.TASKS,
         title = "MP4 Video yasash",
         subtitle = "Sahnali animatsion MP4 video",
         prompt = "Sun'iy intellektning 3 ta asosiy foydasi haqida 3 sahnali qisqa MP4 video yaratib ber.",
@@ -127,7 +126,7 @@ private val homeStarterPrompts = listOf(
         accentTint = { MaterialTheme.colorScheme.tertiary }
     ),
     StarterPrompt(
-        category = HomePillMode.STUDIO,
+        category = HomePillMode.TASKS,
         title = "HTML veb-ilova",
         subtitle = "Jonli Pomodoro taymer artefakti",
         prompt = "Chiroyli va zamonaviy Pomodoro taymer veb-ilovasini bitta HTML fayl ko'rinishida yarat va uni HTML Artefakt sifatida saqla.",
@@ -380,41 +379,12 @@ fun EmptyWelcomeView(
                                 }
                             }
                         }
-
-                        // Shortcut to full tools list
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            onClick = onOpenToolsClick,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .heightIn(min = 48.dp)
-                                .testTag("welcome_tools_pill")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Build,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Barcha vositalarni ko'rish",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
 
-        // Gemini-style Pill Toggle directly above the Floating Composer ("Chat | Vazifa | Studio")
+        // Gemini-style Pill Toggle directly above the Floating Composer ("Chat | Vazifa")
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,

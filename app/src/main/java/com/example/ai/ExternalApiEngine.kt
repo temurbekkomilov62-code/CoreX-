@@ -47,7 +47,8 @@ class ExternalApiEngine(
         provider: AiProvider,
         modelName: String,
         apiKey: String,
-        baseUrl: String
+        baseUrl: String,
+        protocolOverride: String = ""
     ): ConnectionTestResult = withContext(Dispatchers.IO) {
         if (provider.requiresApiKey && apiKey.isBlank()) {
             return@withContext ConnectionTestResult(
@@ -56,10 +57,26 @@ class ExternalApiEngine(
                 message = "${provider.displayName} uchun API kalit kiritilmagan."
             )
         }
+        val effectiveProto = when {
+            provider == AiProvider.AUTO_API -> protocolOverride.uppercase().ifBlank { "OPENAI" }
+            provider == AiProvider.ANTHROPIC -> "ANTHROPIC"
+            provider == AiProvider.GEMINI_KEY -> "GEMINI"
+            else -> "OPENAI"
+        }
+        val effectiveBase = (if (provider.supportsCustomBaseUrl) baseUrl else provider.defaultBaseUrl)
+            .trimEnd('/')
+            .removeSuffix("/chat/completions")
+        if (provider == AiProvider.AUTO_API && effectiveBase.isBlank()) {
+            return@withContext ConnectionTestResult(
+                success = false,
+                latencyMs = 0L,
+                message = "Avto API URL hali topilmagan. 'URL va modellarni avto-topish' tugmasini bosing."
+            )
+        }
         val start = System.currentTimeMillis()
         try {
-            when (provider) {
-                AiProvider.ANTHROPIC -> {
+            when (effectiveProto) {
+                "ANTHROPIC" -> {
                     val body = JSONObject().apply {
                         put("model", modelName)
                         put("max_tokens", 16)
@@ -69,7 +86,7 @@ class ExternalApiEngine(
                         }))
                     }
                     val req = Request.Builder()
-                        .url("${provider.defaultBaseUrl}/messages")
+                        .url("$effectiveBase/messages")
                         .post(body.toString().toRequestBody(jsonMediaType))
                         .header("x-api-key", apiKey)
                         .header("anthropic-version", "2023-06-01")
@@ -77,28 +94,25 @@ class ExternalApiEngine(
                     client.newCall(req).execute().use { resp ->
                         val ms = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                         if (resp.isSuccessful) {
-                            ConnectionTestResult(true, ms, "Claude ulandi ($ms ms)")
+                            ConnectionTestResult(true, ms, "$modelName ulandi ($ms ms)")
                         } else {
                             ConnectionTestResult(false, ms, parseErrorMessage(resp.code, resp.body?.string().orEmpty()))
                         }
                     }
                 }
-                AiProvider.GEMINI_KEY -> {
-                    val url = "${provider.defaultBaseUrl}/models/$modelName?key=$apiKey"
+                "GEMINI" -> {
+                    val url = "$effectiveBase/models/$modelName?key=$apiKey"
                     val req = Request.Builder().url(url).get().build()
                     client.newCall(req).execute().use { resp ->
                         val ms = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                         if (resp.isSuccessful) {
-                            ConnectionTestResult(true, ms, "Gemini API ulandi ($ms ms)")
+                            ConnectionTestResult(true, ms, "$modelName ulandi ($ms ms)")
                         } else {
                             ConnectionTestResult(false, ms, parseErrorMessage(resp.code, resp.body?.string().orEmpty()))
                         }
                     }
                 }
                 else -> {
-                    val cleanBase = (if (provider.supportsCustomBaseUrl) baseUrl else provider.defaultBaseUrl)
-                        .trimEnd('/')
-                        .removeSuffix("/chat/completions")
                     val body = JSONObject().apply {
                         put("model", modelName)
                         put("max_tokens", 12)
@@ -108,7 +122,7 @@ class ExternalApiEngine(
                         }))
                     }
                     val reqBuilder = Request.Builder()
-                        .url("$cleanBase/chat/completions")
+                        .url("$effectiveBase/chat/completions")
                         .post(body.toString().toRequestBody(jsonMediaType))
                     if (apiKey.isNotBlank()) {
                         reqBuilder.header("Authorization", "Bearer $apiKey")
@@ -116,7 +130,7 @@ class ExternalApiEngine(
                     client.newCall(reqBuilder.build()).execute().use { resp ->
                         val ms = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                         if (resp.isSuccessful) {
-                            ConnectionTestResult(true, ms, "${provider.displayName} ulandi ($ms ms)")
+                            ConnectionTestResult(true, ms, "$modelName ulandi ($ms ms)")
                         } else {
                             ConnectionTestResult(false, ms, parseErrorMessage(resp.code, resp.body?.string().orEmpty()))
                         }
@@ -132,7 +146,8 @@ class ExternalApiEngine(
     suspend fun discoverModels(
         provider: AiProvider,
         apiKey: String,
-        baseUrl: String
+        baseUrl: String,
+        protocolOverride: String = ""
     ): List<String> = withContext(Dispatchers.IO) {
         if (provider == AiProvider.COREX_KEYLESS) return@withContext provider.presetModels
         if (provider == AiProvider.ANTHROPIC) return@withContext provider.presetModels
@@ -140,7 +155,19 @@ class ExternalApiEngine(
             throw IllegalStateException("${provider.displayName} uchun API kalit kiriting.")
         }
 
-        if (provider == AiProvider.GEMINI_KEY) {
+        if (provider == AiProvider.AUTO_API) {
+            val detected = AutoApiDetector.detectAndProbe(apiKey, baseUrl)
+            if (detected.discoveredModels.isNotEmpty()) return@withContext detected.discoveredModels
+            throw IllegalStateException(detected.statusMessage.ifBlank { "Modellar topilmadi." })
+        }
+
+        val effectiveProto = when {
+            provider == AiProvider.GEMINI_KEY -> "GEMINI"
+            protocolOverride.equals("GEMINI", ignoreCase = true) -> "GEMINI"
+            else -> "OPENAI"
+        }
+
+        if (effectiveProto == "GEMINI") {
             val url = "${provider.defaultBaseUrl}/models?key=$apiKey"
             val req = Request.Builder().url(url).get().build()
             client.newCall(req).execute().use { resp ->
@@ -190,23 +217,39 @@ class ExternalApiEngine(
         attachedFileBytes: ByteArray?,
         attachedFileName: String?,
         attachedFileMimeType: String?,
+        protocolOverride: String = "",
         onToolProgress: (String) -> Unit,
         onTextDelta: (String) -> Unit
     ): AgentTurnResult = withContext(Dispatchers.IO) {
         if (provider.requiresApiKey && apiKey.isBlank()) {
             throw IllegalStateException(
-                "${provider.displayName} uchun API kalit kiritilmagan. Sozlamalarda kalit kiriting yoki 'CoreX Kalitsiz' rejimiga o'ting."
+                "${provider.displayName} uchun API kalit kiritilmagan. Sozlamalarda kalit kiriting yoki standart model (${AiProvider.COREX_KEYLESS.defaultModel}) ga o'ting."
             )
         }
 
         val fullSystemPrompt = buildSystemPrompt(systemPrompt, memoryFacts)
         val overallStart = System.currentTimeMillis()
+        val effectiveProto = when {
+            provider == AiProvider.AUTO_API -> protocolOverride.uppercase().ifBlank {
+                AutoApiDetector.detectByPrefix(apiKey)?.protocol ?: "OPENAI"
+            }
+            provider == AiProvider.ANTHROPIC -> "ANTHROPIC"
+            provider == AiProvider.GEMINI_KEY -> "GEMINI"
+            else -> "OPENAI"
+        }
+        val effectiveBase = when {
+            provider == AiProvider.AUTO_API -> baseUrl.ifBlank {
+                AutoApiDetector.detectByPrefix(apiKey)?.baseUrl ?: "https://api.openai.com/v1"
+            }
+            provider.supportsCustomBaseUrl -> baseUrl
+            else -> provider.defaultBaseUrl
+        }
 
-        val result = when (provider) {
-            AiProvider.ANTHROPIC -> runAnthropicTurn(
+        val result = when (effectiveProto) {
+            "ANTHROPIC" -> runAnthropicTurn(
                 modelName = modelName,
                 apiKey = apiKey,
-                baseUrl = provider.defaultBaseUrl,
+                baseUrl = effectiveBase,
                 sessionId = sessionId,
                 systemPrompt = fullSystemPrompt,
                 historyMessages = historyMessages,
@@ -219,10 +262,10 @@ class ExternalApiEngine(
                 onToolProgress = onToolProgress,
                 onTextDelta = onTextDelta
             )
-            AiProvider.GEMINI_KEY -> runGeminiRestTurn(
+            "GEMINI" -> runGeminiRestTurn(
                 modelName = modelName,
                 apiKey = apiKey,
-                baseUrl = provider.defaultBaseUrl,
+                baseUrl = effectiveBase,
                 sessionId = sessionId,
                 systemPrompt = fullSystemPrompt,
                 historyMessages = historyMessages,
@@ -239,7 +282,7 @@ class ExternalApiEngine(
                 provider = provider,
                 modelName = modelName,
                 apiKey = apiKey,
-                baseUrl = if (provider.supportsCustomBaseUrl) baseUrl else provider.defaultBaseUrl,
+                baseUrl = effectiveBase,
                 sessionId = sessionId,
                 systemPrompt = fullSystemPrompt,
                 historyMessages = historyMessages,
@@ -1098,6 +1141,10 @@ class ExternalApiEngine(
             JsonToolSpec("github_list_repos", "Lists GitHub repositories for connected account.", objSchema(emptyMap())),
             JsonToolSpec("telegram_send_message", "Sends a Telegram message via configured Bot API.", objSchema(mapOf("text" to str("Message text"), "chatId" to str("Optional chat ID")), listOf("text"))),
             JsonToolSpec("trigger_webhook", "Triggers a saved HTTPS webhook by name.", objSchema(mapOf("webhookName" to str("Webhook name"), "payloadJson" to str("Optional JSON payload")), listOf("webhookName"))),
+            JsonToolSpec("instagram_get_profile", "Fetches connected Instagram profile info (username, account type, media count).", objSchema(emptyMap())),
+            JsonToolSpec("instagram_list_media", "Lists recent Instagram posts and Reels with captions, likes, comments, and IDs.", objSchema(mapOf("limit" to integer("Limit 1-20")))),
+            JsonToolSpec("instagram_get_insights", "Gets engagement insights (reach, likes, comments, saved, shares) for an Instagram media ID.", objSchema(mapOf("mediaId" to str("Numeric media ID")), listOf("mediaId"))),
+            JsonToolSpec("instagram_publish_post", "Publishes an image post to connected Instagram using a public https:// imageUrl and caption.", objSchema(mapOf("imageUrl" to str("Public https:// image URL"), "caption" to str("Post caption")), listOf("imageUrl", "caption"))),
             JsonToolSpec("screen_agent_status", "Checks if SkyDive CoreX Accessibility Screen Agent is enabled and returns active foreground app.", objSchema(emptyMap())),
             JsonToolSpec(
                 "screen_read_elements",

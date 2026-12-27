@@ -77,6 +77,7 @@ fun AiProviderSheet(
     onTeamModeChanged: (Boolean) -> Unit = {},
     onTestConnection: () -> Unit = {},
     onDiscoverModels: () -> Unit = {},
+    onDetectAutoApi: (apiKey: String, hintUrl: String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val activeProvider = settings.selectedProvider
@@ -87,8 +88,10 @@ fun AiProviderSheet(
         mutableStateOf(settings.apiKeysByProvider[activeProvider.id].orEmpty())
     }
     var showApiKey by remember(activeProvider.id) { mutableStateOf(false) }
-    var baseUrlInput by remember(activeProvider.id, settings.customBaseUrl) {
-        mutableStateOf(settings.customBaseUrl)
+    var baseUrlInput by remember(activeProvider.id, settings.customBaseUrl, settings.autoDetectedBaseUrl) {
+        mutableStateOf(
+            if (activeProvider == AiProvider.AUTO_API) settings.autoDetectedBaseUrl else settings.customBaseUrl
+        )
     }
     var savedFeedback by remember(activeProvider.id) { mutableStateOf<String?>(null) }
 
@@ -116,7 +119,7 @@ fun AiProviderSheet(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "Kalitsiz rejimda ham, o'z API kalitingiz bilan barcha AI modellarda ham ishlaydi.",
+                        text = "Standart model (Firebase orqali) yoki o'z API kalitingiz bilan ishlaydi.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -148,11 +151,21 @@ fun AiProviderSheet(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Faol: ${activeProvider.displayName}",
+                            text = if (activeProvider == AiProvider.COREX_KEYLESS) {
+                                "Faol model: ${settings.activeModelLabel()}"
+                            } else {
+                                "Faol: ${activeProvider.displayName}"
+                            },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Text(
-                            text = "Model: ${settings.selectedModel}",
+                            text = if (activeProvider == AiProvider.AUTO_API && settings.autoDetectedBaseUrl.isNotBlank()) {
+                                "${settings.autoDetectedLabel.ifBlank { "Avto API" }} • ${settings.autoDetectedProtocol.ifBlank { "OPENAI" }} • ${settings.selectedModel}"
+                            } else if (activeProvider == AiProvider.COREX_KEYLESS) {
+                                "Firebase orqali boshqariladi"
+                            } else {
+                                "Model: ${settings.selectedModel}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -167,7 +180,7 @@ fun AiProviderSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Har qanday API da ham ishlaydi: O'zbekcha ovoz (TTS/STT), rasm yaratish, PDF/fayl tayyorlash, MP4 video va Ekran Agenti tashqi modelda yo'q bo'lsa ham CoreX kalitsiz tizimi orqali o'chmasdan ishlayveradi.",
+                    text = "Har qanday API da ham ishlaydi: O'zbekcha ovoz (TTS/STT), rasm, PDF/fayl, MP4 video va Ekran Agenti asosiy model (${AiProvider.COREX_KEYLESS.defaultModel}) orqali uzluksiz ishlayveradi.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(12.dp)
@@ -185,7 +198,9 @@ fun AiProviderSheet(
                     val isSelected = provider == activeProvider
                     val hasSavedKey = !settings.apiKeysByProvider[provider.id].isNullOrBlank()
                     val statusBadge = when {
-                        !provider.requiresApiKey && !provider.supportsCustomBaseUrl -> "Kalitsiz"
+                        !provider.requiresApiKey && !provider.supportsCustomBaseUrl -> provider.defaultModel
+                        provider == AiProvider.AUTO_API && hasSavedKey && settings.autoDetectedProtocol.isNotBlank() -> settings.autoDetectedProtocol
+                        provider == AiProvider.AUTO_API -> "Avto URL"
                         provider.supportsCustomBaseUrl -> "URL / Lokal"
                         hasSavedKey -> "Kalit saqlangan"
                         else -> "API kalit kerak"
@@ -399,7 +414,7 @@ fun AiProviderSheet(
                 }
             }
 
-            if (activeProvider.supportsCustomBaseUrl) {
+            if (activeProvider.supportsCustomBaseUrl && activeProvider != AiProvider.AUTO_API) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = baseUrlInput,
@@ -422,6 +437,62 @@ fun AiProviderSheet(
                             .testTag("save_base_url_button")
                     ) {
                         Text("Base URL ni saqlash")
+                    }
+                }
+            }
+
+            if (activeProvider == AiProvider.AUTO_API) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Avto API — faqat kalitni joylang, URL va modellar avtomatik topiladi",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        if (settings.autoDetectedBaseUrl.isNotBlank()) {
+                            Text(
+                                text = "Topildi: ${settings.autoDetectedLabel.ifBlank { "API" }} • ${settings.autoDetectedProtocol.ifBlank { "OPENAI" }}\nURL: ${settings.autoDetectedBaseUrl}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        OutlinedTextField(
+                            value = baseUrlInput,
+                            onValueChange = { baseUrlInput = it },
+                            label = { Text("Ixtiyoriy HTTPS Base URL (bo'sh qoldiring — o'zi topadi)") },
+                            placeholder = { Text("https://api.example.com/v1") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auto_api_hint_url_input")
+                        )
+                        Button(
+                            onClick = {
+                                onDetectAutoApi(apiKeyInput, baseUrlInput)
+                                savedFeedback = null
+                            },
+                            enabled = apiKeyInput.isNotBlank() && !isDiscoveringModels,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auto_api_detect_button")
+                        ) {
+                            if (isDiscoveringModels) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Tekshirilmoqda...")
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("URL va modellarni avto-topish")
+                            }
+                        }
                     }
                 }
             }
@@ -487,11 +558,11 @@ fun AiProviderSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Avtomatik zaxira (Kalitsiz CoreX)",
+                            text = "Avtomatik zaxira (${AiProvider.COREX_KEYLESS.defaultModel})",
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Tashqi API xato bersa darhol kalitsiz CoreX modeliga o'tish",
+                            text = "Tashqi API xato bersa darhol ${AiProvider.COREX_KEYLESS.defaultModel} modeliga o'tish",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

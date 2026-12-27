@@ -251,8 +251,8 @@ fun ToolsShowcaseSheet(
         listOf(
             ToolInfo(
                 icon = Icons.Rounded.Image,
-                title = "AI Rasm Yaratish va Tahrirlash (Kalitsiz)",
-                desc = "Istalgan API da ham CoreX kalitsiz rasm chizadi va Galereyaga saqlaydi",
+                title = "AI Rasm Yaratish va Tahrirlash",
+                desc = "Chat ichida rasm chizadi va Galereyaga saqlaydi",
                 samplePrompt = "Samarqand Registon maydonini kechki yulduzli osmon ostida futuristik uslubda rasm qilib chizib ber."
             ),
             ToolInfo(
@@ -263,7 +263,7 @@ fun ToolsShowcaseSheet(
             ),
             ToolInfo(
                 icon = Icons.Rounded.Movie,
-                title = "MP4 Video Yaratish (Kalitsiz)",
+                title = "MP4 Video Yaratish",
                 desc = "Matn va sahnalardan qurilmada haqiqiy MP4 video yig'ish va ko'rish",
                 samplePrompt = "Kundalik samaradorlikni oshirish bo'yicha 3 sahnali vertikal MP4 video yaratib ber."
             ),
@@ -931,7 +931,7 @@ fun SettingsSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Kalitsiz veb-qidiruv",
+                                    text = "Avtomatik veb-qidiruv",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(

@@ -8,9 +8,14 @@ import android.graphics.Rect
 import android.provider.Settings
 import android.text.TextUtils
 import com.example.data.DEFAULT_BLOCKED_APP_KEYWORDS
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 import java.util.Locale
 
@@ -48,17 +53,32 @@ data class ScreenAgentStatus(
     val isServiceConnected: Boolean = false,
     val activePackageName: String = "",
     val lastActionSummary: String = "",
-    val lastElementCount: Int = 0
+    val lastElementCount: Int = 0,
+    val isWatching: Boolean = false,
+    val watchIntervalMs: Long = 1000L,
+    val watchTickCount: Int = 0,
+    val lastCaptureAtMs: Long = 0L
 )
 
 object ScreenAgentBridge {
     private var serviceRef: WeakReference<CoreXAccessibilityService>? = null
+    private var watchJob: Job? = null
 
     @Volatile
     private var blockedKeywords: List<String> = DEFAULT_BLOCKED_APP_KEYWORDS
 
     @Volatile
     var onBlockedAccessDetected: ((String) -> Unit)? = null
+
+    @Volatile
+    var latestElementContext: String = ""
+        private set
+
+    fun updateLatestElementContext(context: String) {
+        if (context.isNotBlank()) {
+            latestElementContext = context
+        }
+    }
 
     private val _status = MutableStateFlow(ScreenAgentStatus())
     val status: StateFlow<ScreenAgentStatus> = _status.asStateFlow()
@@ -72,11 +92,73 @@ object ScreenAgentBridge {
     }
 
     internal fun detach() {
+        stopAutoWatch()
         serviceRef = null
         _status.value = _status.value.copy(
             isServiceConnected = false,
+            isWatching = false,
             lastActionSummary = "Ekran agenti o'chirildi"
         )
+    }
+
+    fun startAutoWatch(
+        scope: CoroutineScope,
+        intervalMs: Long,
+        onTick: ((ScreenReadOutcome) -> Unit)? = null
+    ) {
+        val safeInterval = intervalMs.coerceIn(500L, 2000L)
+        watchJob?.cancel()
+        _status.value = _status.value.copy(
+            isWatching = true,
+            watchIntervalMs = safeInterval
+        )
+        watchJob = scope.launch {
+            while (isActive) {
+                val svc = activeService()
+                if (svc != null) {
+                    val outcome = svc.captureScreenElements(maxElements = 45)
+                    val now = System.currentTimeMillis()
+                    if (outcome.success) {
+                        latestElementContext = formatCompactScreenContext(outcome)
+                    }
+                    _status.value = _status.value.copy(
+                        isWatching = true,
+                        watchIntervalMs = safeInterval,
+                        watchTickCount = _status.value.watchTickCount + 1,
+                        lastCaptureAtMs = now,
+                        activePackageName = outcome.packageName.ifBlank { _status.value.activePackageName },
+                        lastElementCount = outcome.elements.size,
+                        lastActionSummary = outcome.summary
+                    )
+                    onTick?.invoke(outcome)
+                }
+                delay(safeInterval)
+            }
+        }
+    }
+
+    fun stopAutoWatch() {
+        watchJob?.cancel()
+        watchJob = null
+        _status.value = _status.value.copy(isWatching = false)
+    }
+
+    fun formatCompactScreenContext(outcome: ScreenReadOutcome, maxLines: Int = 24): String {
+        if (!outcome.success || outcome.elements.isEmpty()) return ""
+        val lines = outcome.elements
+            .filter { it.text.isNotBlank() || it.contentDescription.isNotBlank() || it.clickable || it.editable }
+            .take(maxLines)
+            .map { el ->
+                val label = el.text.ifBlank { el.contentDescription }.ifBlank { el.viewId }.ifBlank { el.className }
+                val flags = buildList {
+                    if (el.clickable) add("tap")
+                    if (el.editable) add("input")
+                    if (el.scrollable) add("scroll")
+                }.joinToString(",")
+                val suffix = if (flags.isNotBlank()) " [$flags]" else ""
+                "#${el.index} $label$suffix"
+            }
+        return "Faol ilova: ${outcome.packageName}\nElementlar:\n${lines.joinToString("\n")}"
     }
 
     internal fun updateActivePackage(packageName: String) {

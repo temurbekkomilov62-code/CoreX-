@@ -83,7 +83,7 @@ enum class AppLanguage(
 
 enum class TtsEngineMode(val label: String) {
     AUTO("AUTO"),
-    GEMINI_KEYLESS("CoreX AI (Kalitsiz)"),
+    GEMINI_KEYLESS("gemini-3.5-flash-lite"),
     SYSTEM("SYSTEM"),
     ELEVENLABS("ELEVENLABS"),
     OPENAI_COMPAT("OPENAI_COMPAT");
@@ -114,7 +114,7 @@ data class WebhookConfig(
 data class UserSettings(
     val theme: ThemePreference = ThemePreference.SYSTEM,
     val autoSpeakReplies: Boolean = false,
-    val speedPreference: SpeedPreference = SpeedPreference.BALANCED,
+    val speedPreference: SpeedPreference = SpeedPreference.FAST,
     val selectedProvider: AiProvider = AiProvider.COREX_KEYLESS,
     val selectedModel: String = AiProvider.COREX_KEYLESS.defaultModel,
     val customBaseUrl: String = AiProvider.CUSTOM_OPENAI.defaultBaseUrl,
@@ -152,12 +152,23 @@ data class UserSettings(
     val googleWorkspaceConnected: Boolean = false,
     val googleWorkspaceEmail: String = "",
     val googleAccessToken: String = "",
-    val googleTokenObtainedAt: Long = 0L
+    val googleTokenObtainedAt: Long = 0L,
+    val instagramAccessToken: String = "",
+    val instagramUserId: String = "",
+    val instagramUsername: String = "",
+    val autoDetectedBaseUrl: String = "",
+    val autoDetectedProtocol: String = "OPENAI",
+    val autoDetectedLabel: String = "",
+    val screenAgentIntervalMs: Long = 1000L,
+    val screenAgentAutoWatch: Boolean = false,
+    val screenAgentTriggerOnVoice: Boolean = true
 ) {
     val totalTokens: Long
         get() = tokenPromptTotal + tokenCompletionTotal
 
     fun currentApiKey(): String = apiKeysByProvider[selectedProvider.id].orEmpty()
+
+    fun activeModelLabel(): String = selectedModel.ifBlank { selectedProvider.defaultModel }
 
     fun formattedTotalTokens(): String = formatCompactTokens(totalTokens)
 
@@ -168,6 +179,7 @@ data class UserSettings(
         if (googleWorkspaceConnected && googleAccessToken.isNotBlank()) count++
         if (githubToken.isNotBlank() || githubUsername.isNotBlank()) count++
         if (telegramBotToken.isNotBlank()) count++
+        if (instagramAccessToken.isNotBlank()) count++
         count += webhooks.size
         count += mcpServers.size
         return count
@@ -231,6 +243,18 @@ class PreferencesRepository(private val context: Context) {
         val GOOGLE_ACCESS_TOKEN = stringPreferencesKey("google_access_token")
         val GOOGLE_TOKEN_AT = longPreferencesKey("google_token_obtained_at")
 
+        val INSTAGRAM_TOKEN = stringPreferencesKey("instagram_access_token")
+        val INSTAGRAM_USER_ID = stringPreferencesKey("instagram_user_id")
+        val INSTAGRAM_USERNAME = stringPreferencesKey("instagram_username")
+
+        val AUTO_API_BASE_URL = stringPreferencesKey("auto_api_base_url")
+        val AUTO_API_PROTOCOL = stringPreferencesKey("auto_api_protocol")
+        val AUTO_API_LABEL = stringPreferencesKey("auto_api_label")
+
+        val SCREEN_AGENT_INTERVAL_MS = longPreferencesKey("screen_agent_interval_ms")
+        val SCREEN_AGENT_AUTO_WATCH = booleanPreferencesKey("screen_agent_auto_watch")
+        val SCREEN_AGENT_TRIGGER_VOICE = booleanPreferencesKey("screen_agent_trigger_voice")
+
         fun apiKeyFor(providerId: String) = stringPreferencesKey("api_key_$providerId")
     }
 
@@ -287,7 +311,16 @@ class PreferencesRepository(private val context: Context) {
             googleWorkspaceConnected = prefs[Keys.GOOGLE_WS_CONNECTED] ?: false,
             googleWorkspaceEmail = prefs[Keys.GOOGLE_WS_EMAIL].orEmpty(),
             googleAccessToken = prefs[Keys.GOOGLE_ACCESS_TOKEN].orEmpty(),
-            googleTokenObtainedAt = prefs[Keys.GOOGLE_TOKEN_AT] ?: 0L
+            googleTokenObtainedAt = prefs[Keys.GOOGLE_TOKEN_AT] ?: 0L,
+            instagramAccessToken = prefs[Keys.INSTAGRAM_TOKEN].orEmpty(),
+            instagramUserId = prefs[Keys.INSTAGRAM_USER_ID].orEmpty(),
+            instagramUsername = prefs[Keys.INSTAGRAM_USERNAME].orEmpty(),
+            autoDetectedBaseUrl = prefs[Keys.AUTO_API_BASE_URL].orEmpty(),
+            autoDetectedProtocol = prefs[Keys.AUTO_API_PROTOCOL]?.takeIf { it.isNotBlank() } ?: "OPENAI",
+            autoDetectedLabel = prefs[Keys.AUTO_API_LABEL].orEmpty(),
+            screenAgentIntervalMs = (prefs[Keys.SCREEN_AGENT_INTERVAL_MS] ?: 1000L).coerceIn(500L, 2000L),
+            screenAgentAutoWatch = prefs[Keys.SCREEN_AGENT_AUTO_WATCH] ?: false,
+            screenAgentTriggerOnVoice = prefs[Keys.SCREEN_AGENT_TRIGGER_VOICE] ?: true
         )
     }
 
@@ -537,6 +570,47 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.GOOGLE_WS_EMAIL] = ""
             it[Keys.GOOGLE_TOKEN_AT] = 0L
         }
+    }
+
+    suspend fun saveInstagramConfig(accessToken: String, userId: String = "", username: String = "") {
+        context.dataStore.edit {
+            it[Keys.INSTAGRAM_TOKEN] = accessToken.trim()
+            if (userId.isNotBlank() || accessToken.isBlank()) it[Keys.INSTAGRAM_USER_ID] = userId.trim()
+            if (username.isNotBlank() || accessToken.isBlank()) it[Keys.INSTAGRAM_USERNAME] = username.trim()
+        }
+    }
+
+    suspend fun disconnectInstagram() {
+        context.dataStore.edit {
+            it[Keys.INSTAGRAM_TOKEN] = ""
+            it[Keys.INSTAGRAM_USER_ID] = ""
+            it[Keys.INSTAGRAM_USERNAME] = ""
+        }
+    }
+
+    suspend fun saveAutoApiDetection(baseUrl: String, protocol: String, label: String, model: String? = null) {
+        context.dataStore.edit {
+            it[Keys.AUTO_API_BASE_URL] = baseUrl.trim()
+            it[Keys.AUTO_API_PROTOCOL] = protocol.trim().ifBlank { "OPENAI" }
+            it[Keys.AUTO_API_LABEL] = label.trim()
+            if (!model.isNullOrBlank()) {
+                it[Keys.MODEL] = model.trim()
+            }
+        }
+    }
+
+    suspend fun setScreenAgentIntervalMs(intervalMs: Long) {
+        context.dataStore.edit {
+            it[Keys.SCREEN_AGENT_INTERVAL_MS] = intervalMs.coerceIn(500L, 2000L)
+        }
+    }
+
+    suspend fun setScreenAgentAutoWatch(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SCREEN_AGENT_AUTO_WATCH] = enabled }
+    }
+
+    suspend fun setScreenAgentTriggerOnVoice(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SCREEN_AGENT_TRIGGER_VOICE] = enabled }
     }
 
     private fun parseWebhooksJson(raw: String?): List<WebhookConfig> {

@@ -29,11 +29,38 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "GeminiAgentEngine"
-private const val PRIMARY_MODEL = "gemini-4-hydrogen"
+private const val PRIMARY_MODEL = "gemini-3.5-flash-lite"
+private const val DEEP_MODEL = "gemini-4-hydrogen"
 private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 20_000L
+private const val FALLBACK_TIMEOUT_MS = 30_000L
 private const val MAX_TOOL_ROUNDS = 10
+
+private val TOOL_TRIGGER_KEYWORDS = listOf(
+    // Web / live info
+    "qidir", "search", "google", "internet", "sayt", "link", "url", "http", "yangilik", "news",
+    "ob-havo", "weather", "valyuta", "dollar", "kurs", "euro", "so'm", "narx", "bugun", "kecha",
+    "hozir", "vaqt", "soat", "sana", "time", "date", "wiki",
+    // Device / Ultron / SkyDive
+    "och", "open", "ilova", "app", "ekran", "screen", "bos", "click", "scroll", "aylantir",
+    "skrinshot", "screenshot", "taymer", "timer", "budilnik", "alarm", "eslatma", "remind",
+    "kalendar", "calendar", "xarita", "map", "yo'nalish", "navigat", "qo'ng'iroq", "call",
+    "sms", "email", "pochta", "xabar", "sozlama", "setting", "batareya", "battery", "zaryad",
+    "ram", "xotira", "storage", "diagnostik", "telefon", "nusxa", "copy", "clipboard", "ulash",
+    "share", "makro", "macro", "yoz", "type", "kirit", "svet", "wifi", "bluetooth", "ovoz",
+    // Memory / OpenJarvis
+    "eslab qol", "unutma", "remember", "xotirang", "men haqimda", "ismim", "o'chir", "forget",
+    "trace", "analitika", "statistika", "optimiz",
+    // Media / Files / Workspace / Code
+    "rasm", "chiz", "image", "draw", "surat", "foto", "video", "mp4", "pdf", "word", "docx",
+    "fayl", "file", "hujjat", "pptx", "slayd", "taqdimot", "artefakt", "artifact", "saqla",
+    "workspace", "papka", "o'qi", "yuklab", "generate", "yarat",
+    // Math / Dev / External APIs / Connectors / MCP
+    "hisobla", "calc", "konvert", "convert", "base64", "sha256", "md5", "uuid", "json",
+    "github", "repo", "telegram", "bot", "drive", "gmail", "sheet", "docs", "webhook",
+    "instagram", "insta", "ig", "post", "reel", "reels", "story", "profil", "obunachi", "stat",
+    "mcp", "server", "api", "fetch", "get ", "post "
+)
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -69,6 +96,21 @@ class GeminiAgentEngine(
     private fun thinkingLevelFor(modelName: String): ThinkingLevel = when (modelName) {
         "gemini-3.5-flash-lite" -> ThinkingLevel.MINIMAL
         else -> ThinkingLevel.LOW
+    }
+
+    private fun shouldAttachTools(
+        userPrompt: String,
+        hasAttachment: Boolean,
+        isVoiceTurn: Boolean
+    ): Boolean {
+        if (hasAttachment) return true
+        val lower = userPrompt.lowercase()
+        if (lower.isBlank()) return false
+        if (TOOL_TRIGGER_KEYWORDS.any { it in lower }) return true
+        // Explicit math expression check (e.g. "25*14", "1500/3")
+        if (Regex("\\d+\\s*[+\\-*/^%]\\s*\\d+").containsMatchIn(lower)) return true
+        // Longer multi-clause prompts outside voice calls may benefit from tools
+        return !isVoiceTurn && userPrompt.length >= 160
     }
 
     private fun createModel(
@@ -107,17 +149,24 @@ class GeminiAgentEngine(
     suspend fun testConnection(settings: UserSettings): ConnectionTestResult {
         val provider = settings.selectedProvider
         if (provider != AiProvider.COREX_KEYLESS) {
+            val base = if (provider == AiProvider.AUTO_API) {
+                settings.autoDetectedBaseUrl.ifBlank { settings.customBaseUrl }
+            } else {
+                settings.customBaseUrl
+            }
             return externalEngine.testConnection(
                 provider = provider,
                 modelName = settings.selectedModel,
                 apiKey = settings.currentApiKey(),
-                baseUrl = settings.customBaseUrl
+                baseUrl = base,
+                protocolOverride = if (provider == AiProvider.AUTO_API) settings.autoDetectedProtocol else ""
             )
         }
+        val modelLabel = settings.selectedModel.ifBlank { PRIMARY_MODEL }
         val start = System.currentTimeMillis()
         return try {
             val model = createModel(
-                modelName = settings.selectedModel.ifBlank { PRIMARY_MODEL },
+                modelName = modelLabel,
                 level = ThinkingLevel.MINIMAL,
                 systemPrompt = "Reply with OK only.",
                 enableTools = false
@@ -127,7 +176,7 @@ class GeminiAgentEngine(
             }
             val ms = (System.currentTimeMillis() - start).coerceAtLeast(1L)
             if (!resp.text.isNullOrBlank()) {
-                ConnectionTestResult(true, ms, "CoreX Kalitsiz ulandi ($ms ms)")
+                ConnectionTestResult(true, ms, "$modelLabel ulandi ($ms ms)")
             } else {
                 ConnectionTestResult(false, ms, "Model bo'sh javob qaytardi.")
             }
@@ -138,10 +187,16 @@ class GeminiAgentEngine(
     }
 
     suspend fun discoverModels(settings: UserSettings): List<String> {
+        val base = if (settings.selectedProvider == AiProvider.AUTO_API) {
+            settings.autoDetectedBaseUrl.ifBlank { settings.customBaseUrl }
+        } else {
+            settings.customBaseUrl
+        }
         return externalEngine.discoverModels(
             provider = settings.selectedProvider,
             apiKey = settings.currentApiKey(),
-            baseUrl = settings.customBaseUrl
+            baseUrl = base,
+            protocolOverride = if (settings.selectedProvider == AiProvider.AUTO_API) settings.autoDetectedProtocol else ""
         )
     }
 
@@ -157,6 +212,7 @@ class GeminiAgentEngine(
         attachedFileMimeType: String? = null,
         attachedImagePath: String? = null,
         settings: UserSettings,
+        isVoiceTurn: Boolean = false,
         onToolProgress: (String) -> Unit,
         onTextDelta: (String) -> Unit
     ): AgentTurnResult {
@@ -167,8 +223,26 @@ class GeminiAgentEngine(
             )
         }
 
-        val langPrompt = "$baseSystemPrompt\n\nMULOQOT TILI: ${settings.appLanguage.promptInstruction}"
-        val effectiveSystemPrompt = if (settings.teamModeEnabled && userPrompt.isNotBlank()) {
+        val hasAttachment = attachedBitmap != null || attachedFileBytes != null
+        val useTools = shouldAttachTools(userPrompt, hasAttachment, isVoiceTurn)
+        val fastMode = isVoiceTurn || settings.speedPreference == SpeedPreference.FAST
+
+        val langPrompt = if (!useTools && fastMode) {
+            buildString {
+                append("Sen CoreX — tezkor, aqlli va samimiy shaxsiy AI yordamchisan. ")
+                if (isVoiceTurn) {
+                    append("Jonli ovozli suhbat: 1-2 ta qisqa, tabiiy gap bilan darhol javob ber. ")
+                } else {
+                    append("Aniq, foydali va tez javob ber. ")
+                }
+                append("MULOQOT TILI: ")
+                append(settings.appLanguage.promptInstruction)
+            }
+        } else {
+            "$baseSystemPrompt\n\nMULOQOT TILI: ${settings.appLanguage.promptInstruction}"
+        }
+
+        val effectiveSystemPrompt = if (settings.teamModeEnabled && !isVoiceTurn && userPrompt.isNotBlank()) {
             val teamPlan = runTeamPlanningPasses(
                 userPrompt = userPrompt,
                 memoryFacts = memoryFacts,
@@ -196,6 +270,8 @@ class GeminiAgentEngine(
             attachedFileName = attachedFileName,
             attachedFileMimeType = attachedFileMimeType,
             settings = settings,
+            useTools = useTools,
+            isVoiceTurn = isVoiceTurn,
             onToolProgress = onToolProgress,
             onTextDelta = onTextDelta
         )
@@ -278,6 +354,8 @@ class GeminiAgentEngine(
         attachedFileName: String?,
         attachedFileMimeType: String?,
         settings: UserSettings,
+        useTools: Boolean,
+        isVoiceTurn: Boolean,
         onToolProgress: (String) -> Unit,
         onTextDelta: (String) -> Unit
     ): AgentTurnResult {
@@ -287,21 +365,27 @@ class GeminiAgentEngine(
             val apiKey = settings.currentApiKey()
             val canFallbackToKeyless = settings.fallbackToKeylessOnError &&
                 (!provider.requiresApiKey || apiKey.isNotBlank())
+            val effectiveBase = if (provider == AiProvider.AUTO_API) {
+                settings.autoDetectedBaseUrl.ifBlank { settings.customBaseUrl }
+            } else {
+                settings.customBaseUrl
+            }
             try {
                 return externalEngine.runTurn(
                     provider = provider,
                     modelName = settings.selectedModel,
                     apiKey = apiKey,
-                    baseUrl = settings.customBaseUrl,
+                    baseUrl = effectiveBase,
                     sessionId = sessionId,
                     systemPrompt = baseSystemPrompt,
-                    historyMessages = historyMessages,
+                    historyMessages = if (isVoiceTurn) historyMessages.takeLast(6) else historyMessages,
                     memoryFacts = memoryFacts,
                     userPrompt = userPrompt,
                     attachedBitmap = attachedBitmap,
                     attachedFileBytes = attachedFileBytes,
                     attachedFileName = attachedFileName,
                     attachedFileMimeType = attachedFileMimeType,
+                    protocolOverride = if (provider == AiProvider.AUTO_API) settings.autoDetectedProtocol else "",
                     onToolProgress = onToolProgress,
                     onTextDelta = onTextDelta
                 )
@@ -312,8 +396,8 @@ class GeminiAgentEngine(
                     throw e
                 }
                 currentCoroutineContext().ensureActive()
-                Log.w(TAG, "External provider ${provider.id} failed; falling back to CoreX Keyless", e)
-                onToolProgress("${provider.displayName} ishlamadi, CoreX Kalitsiz zaxiraga o'tilmoqda...")
+                Log.w(TAG, "External provider ${provider.id} failed; falling back to default model", e)
+                onToolProgress("${settings.selectedModel} ishlamadi, $FALLBACK_MODEL zaxira modeliga o'tilmoqda...")
                 val fallbackRes = runKeylessFirebaseTurn(
                     sessionId = sessionId,
                     baseSystemPrompt = baseSystemPrompt,
@@ -325,7 +409,9 @@ class GeminiAgentEngine(
                     attachedFileName = attachedFileName,
                     attachedFileMimeType = attachedFileMimeType,
                     preferredModel = FALLBACK_MODEL,
-                    speedPreference = settings.speedPreference,
+                    speedPreference = SpeedPreference.FAST,
+                    enableTools = useTools,
+                    isVoiceTurn = isVoiceTurn,
                     onToolProgress = onToolProgress,
                     onTextDelta = onTextDelta
                 )
@@ -345,8 +431,10 @@ class GeminiAgentEngine(
             attachedFileBytes = attachedFileBytes,
             attachedFileName = attachedFileName,
             attachedFileMimeType = attachedFileMimeType,
-            preferredModel = settings.selectedModel,
-            speedPreference = settings.speedPreference,
+            preferredModel = if (isVoiceTurn) FALLBACK_MODEL else settings.selectedModel,
+            speedPreference = if (isVoiceTurn) SpeedPreference.FAST else settings.speedPreference,
+            enableTools = useTools,
+            isVoiceTurn = isVoiceTurn,
             onToolProgress = onToolProgress,
             onTextDelta = onTextDelta
         )
@@ -364,11 +452,18 @@ class GeminiAgentEngine(
         attachedFileMimeType: String?,
         preferredModel: String,
         speedPreference: SpeedPreference,
+        enableTools: Boolean,
+        isVoiceTurn: Boolean,
         onToolProgress: (String) -> Unit,
         onTextDelta: (String) -> Unit
     ): AgentTurnResult {
-        val fullSystemPrompt = buildSystemPrompt(baseSystemPrompt, memoryFacts)
-        val history = buildHistory(historyMessages)
+        val fullSystemPrompt = buildSystemPrompt(baseSystemPrompt, memoryFacts, includeRoutingHint = enableTools)
+        val historyLimit = when {
+            isVoiceTurn -> 6
+            !enableTools -> 10
+            else -> 14
+        }
+        val history = buildHistory(historyMessages, limit = historyLimit)
         val userContent = content("user") {
             if (attachedBitmap != null) {
                 image(attachedBitmap)
@@ -391,17 +486,17 @@ class GeminiAgentEngine(
         }
 
         val estimatedPromptChars = fullSystemPrompt.length + userPrompt.length +
-            historyMessages.takeLast(16).sumOf { it.text.length }
+            historyMessages.takeLast(historyLimit).sumOf { it.text.length }
 
         val overallStart = System.currentTimeMillis()
         val effectivePrimary = when {
+            isVoiceTurn || speedPreference == SpeedPreference.FAST -> FALLBACK_MODEL
             preferredModel in AiProvider.COREX_KEYLESS.presetModels -> preferredModel
-            speedPreference == SpeedPreference.FAST -> FALLBACK_MODEL
-            else -> PRIMARY_MODEL
+            else -> DEEP_MODEL
         }
 
         if (effectivePrimary == FALLBACK_MODEL) {
-            val fastModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, fullSystemPrompt)
+            val fastModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, fullSystemPrompt, enableTools = enableTools)
             return executeChatWithTools(
                 sessionId = sessionId,
                 model = fastModel,
@@ -417,8 +512,8 @@ class GeminiAgentEngine(
             )
         }
 
-        val primaryModel = createModel(effectivePrimary, thinkingLevelFor(effectivePrimary), fullSystemPrompt)
-        val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, fullSystemPrompt)
+        val primaryModel = createModel(effectivePrimary, thinkingLevelFor(effectivePrimary), fullSystemPrompt, enableTools = enableTools)
+        val fallbackModel = createModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, fullSystemPrompt, enableTools = enableTools)
 
         try {
             return executeChatWithTools(
@@ -561,22 +656,26 @@ class GeminiAgentEngine(
 
     private fun buildSystemPrompt(
         baseSystemPrompt: String,
-        memoryFacts: List<MemoryFactEntity>
+        memoryFacts: List<MemoryFactEntity>,
+        includeRoutingHint: Boolean = true
     ): String {
-        val routingHint = toolExecutor.adaptiveRoutingHint()
         val parts = mutableListOf(baseSystemPrompt)
         if (memoryFacts.isNotEmpty()) {
-            val memorySection = memoryFacts.joinToString("\n") { "- [ID:${it.id}, ${it.category}] ${it.content}" }
+            val maxFacts = if (includeRoutingHint) memoryFacts.size else 8
+            val memorySection = memoryFacts.take(maxFacts).joinToString("\n") { "- [ID:${it.id}, ${it.category}] ${it.content}" }
             parts.add("FOYDALANUVCHI HAQIDA DOIMIY XOTIRA (OpenJarvis Memory):\n$memorySection")
         }
-        if (routingHint.isNotBlank()) {
-            parts.add(routingHint)
+        if (includeRoutingHint) {
+            val routingHint = toolExecutor.adaptiveRoutingHint()
+            if (routingHint.isNotBlank()) {
+                parts.add(routingHint)
+            }
         }
         return parts.joinToString("\n\n")
     }
 
-    private fun buildHistory(messages: List<ChatMessageEntity>): List<Content> {
-        val recent = messages.takeLast(16)
+    private fun buildHistory(messages: List<ChatMessageEntity>, limit: Int = 14): List<Content> {
+        val recent = messages.takeLast(limit)
         return recent.mapNotNull { msg ->
             if (msg.text.isBlank()) return@mapNotNull null
             content(role = if (msg.role == "user") "user" else "model") {

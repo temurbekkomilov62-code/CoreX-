@@ -86,7 +86,7 @@ fun AgentRoomScreen(
             iconBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
             iconTint = MaterialTheme.colorScheme.primary,
             title = "Ovoz agenti",
-            subtitle = "Kalitsiz O'zbekcha AI ovoz va jonli suhbat (UZ / RU / EN)",
+            subtitle = "O'zbekcha AI ovoz va jonli suhbat (UZ / RU / EN)",
             actionLabel = "Ochish",
             isPrimaryGradient = true,
             testTag = "room_voice_agent_button",
@@ -103,38 +103,14 @@ fun AgentRoomScreen(
             iconTint = if (isScreenAgentEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
             title = "Ekran agenti (SkyDive)",
             subtitle = if (isScreenAgentEnabled) {
-                "Faol — ekranni ko'rish, tugma bosish va boshqarish"
+                "Faol — 0.5–2.0s va gapirayotganda ekranni kuzatadi"
             } else {
                 "O'chirilgan — ekranni ko'rib bosish uchun ruxsat bering"
             },
-            actionLabel = if (isScreenAgentEnabled) "Tayyor" else "Yoqish",
+            actionLabel = if (isScreenAgentEnabled) "Sozlash" else "Yoqish",
             isPrimaryGradient = false,
             testTag = "room_screen_agent_button",
             onClick = onOpenScreenAgent
-        )
-
-        AgentRoomCard(
-            icon = Icons.Rounded.Movie,
-            iconBg = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-            iconTint = MaterialTheme.colorScheme.tertiary,
-            title = "Media Studio (Rasm, Fayl, Video)",
-            subtitle = "Kalitsiz rasm, PDF/Word fayl va MP4 video — barcha API larda ishlaydi",
-            actionLabel = "Yaratish",
-            isPrimaryGradient = false,
-            testTag = "room_media_studio_button",
-            onClick = onOpenMediaStudio
-        )
-
-        AgentRoomCard(
-            icon = Icons.Rounded.Apps,
-            iconBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-            iconTint = MaterialTheme.colorScheme.secondary,
-            title = "Ulangan ilovalar va Ultron",
-            subtitle = "Ilovalar, taymer, xarita va veb-amallar",
-            actionLabel = "Ochish",
-            isPrimaryGradient = false,
-            testTag = "room_apps_agent_button",
-            onClick = onOpenTools
         )
 
         AgentRoomCard(
@@ -143,9 +119,9 @@ fun AgentRoomScreen(
             iconTint = MaterialTheme.colorScheme.tertiary,
             title = "Connectors (Bulut, Git & AI)",
             subtitle = if (connectorsCount > 0) {
-                "Google Drive, Gmail, Calendar, GitHub, Telegram ($connectorsCount faol)"
+                "Google, Instagram, GitHub, Telegram, MCP ($connectorsCount faol)"
             } else {
-                "Google Drive, Gmail, Calendar, GitHub, Telegram"
+                "Google, Instagram, GitHub, Telegram, MCP"
             },
             actionLabel = "Ochish",
             isPrimaryGradient = false,

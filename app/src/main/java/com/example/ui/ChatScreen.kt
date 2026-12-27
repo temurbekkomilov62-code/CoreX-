@@ -185,7 +185,6 @@ fun ChatScreen(
 
     var showMemorySheet by remember { mutableStateOf(false) }
     var showRemindersSheet by remember { mutableStateOf(false) }
-    var showToolsSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showProviderSheet by remember { mutableStateOf(false) }
     var showConnectorsSheet by remember { mutableStateOf(false) }
@@ -483,10 +482,7 @@ fun ChatScreen(
                 showMemorySheet = true
                 if (closeDrawerOnAction) scope.launch { drawerState.close() }
             },
-            onOpenTools = {
-                showToolsSheet = true
-                if (closeDrawerOnAction) scope.launch { drawerState.close() }
-            },
+            onOpenTools = {},
             onOpenSettings = {
                 showSettingsSheet = true
                 if (closeDrawerOnAction) scope.launch { drawerState.close() }
@@ -531,7 +527,7 @@ fun ChatScreen(
                 onSelectMainTab = viewModel::selectMainTab,
                 onOpenScreenAgent = { showScreenAgentSheet = true },
                 onOpenMediaStudio = { showMediaStudioSheet = true },
-                onOpenTools = { showToolsSheet = true },
+                onOpenTools = {},
                 onOpenProviders = { showProviderSheet = true },
                 onOpenConnectors = { showConnectorsSheet = true },
                 onOpenReminders = { showRemindersSheet = true },
@@ -714,13 +710,6 @@ fun ChatScreen(
         )
     }
 
-    if (showToolsSheet) {
-        ToolsShowcaseSheet(
-            onTryToolPrompt = { prompt -> viewModel.sendQuickPrompt(prompt) },
-            onDismiss = { showToolsSheet = false }
-        )
-    }
-
     if (showSettingsSheet) {
         SettingsSheet(
             settings = uiState.settings,
@@ -804,6 +793,10 @@ fun ChatScreen(
             onAddMcpServer = viewModel::addMcpServer,
             onTestMcpServer = viewModel::testMcpServer,
             onRemoveMcpServer = viewModel::removeMcpServer,
+            onSaveInstagram = viewModel::saveInstagramConfig,
+            onVerifyInstagram = viewModel::verifyInstagramProfile,
+            onFetchInstagramMedia = viewModel::fetchInstagramMedia,
+            onDisconnectInstagram = viewModel::disconnectInstagram,
             onDismiss = { showConnectorsSheet = false }
         )
     }
@@ -823,6 +816,12 @@ fun ChatScreen(
     if (showScreenAgentSheet) {
         ScreenAgentSheet(
             blockedKeywordsCount = uiState.settings.blockedAppKeywords.size,
+            intervalMs = uiState.settings.screenAgentIntervalMs,
+            autoWatchEnabled = uiState.settings.screenAgentAutoWatch,
+            triggerOnVoiceEnabled = uiState.settings.screenAgentTriggerOnVoice,
+            onIntervalChanged = viewModel::setScreenAgentIntervalMs,
+            onAutoWatchChanged = viewModel::setScreenAgentAutoWatch,
+            onTriggerOnVoiceChanged = viewModel::setScreenAgentTriggerOnVoice,
             onTryPrompt = { prompt ->
                 viewModel.selectMainTab(MainTab.CHAT)
                 viewModel.sendQuickPrompt(prompt)
@@ -883,6 +882,7 @@ fun ChatScreen(
             onTeamModeChanged = viewModel::setTeamModeEnabled,
             onTestConnection = viewModel::testProviderConnection,
             onDiscoverModels = viewModel::discoverProviderModels,
+            onDetectAutoApi = viewModel::detectAutoApi,
             onDismiss = { showProviderSheet = false }
         )
     }
@@ -1031,11 +1031,7 @@ private fun ChatScaffoldBody(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (uiState.settings.selectedProvider == AiProvider.COREX_KEYLESS) {
-                                    "Avtomatik"
-                                } else {
-                                    uiState.settings.selectedProvider.displayName
-                                },
+                                text = uiState.settings.selectedModel.ifBlank { AiProvider.COREX_KEYLESS.defaultModel },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1129,18 +1125,6 @@ private fun ChatScaffoldBody(
                         label = { Text("Xona") },
                         modifier = Modifier.testTag("nav_tab_agent_room")
                     )
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = onOpenMediaStudio,
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Movie,
-                                contentDescription = "Studio"
-                            )
-                        },
-                        label = { Text("Studio") },
-                        modifier = Modifier.testTag("nav_tab_media_studio")
-                    )
                 }
             }
         }
@@ -1187,7 +1171,7 @@ private fun ChatScaffoldBody(
                             onOpenToolsClick = onOpenTools,
                             onOpenProvidersClick = onOpenProviders,
                             accountDisplayName = uiState.accountDisplayName,
-                            activeModelLabel = "${uiState.settings.selectedProvider.displayName} • ${uiState.settings.selectedModel}",
+                            activeModelLabel = uiState.settings.activeModelLabel(),
                             morningBriefingTime = uiState.settings.morningBriefingTime,
                             latestBriefingText = uiState.settings.latestBriefingText,
                             isBriefingLoading = uiState.isBriefingLoading,
@@ -1504,7 +1488,7 @@ private fun ErrorStatusCard(
                         onClick = onSwitchKeyless,
                         modifier = Modifier.testTag("switch_keyless_button")
                     ) {
-                        Text("Kalitsiz CoreX", color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(AiProvider.COREX_KEYLESS.defaultModel, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                 }
                 if (canRetry) {
@@ -1900,7 +1884,7 @@ private fun ChatComposer(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Media Studio: Rasm, PDF/Word, MP4 Video yaratish",
+                            text = "Chatda yaratish: Rasm, PDF/Word, MP4 Video",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )

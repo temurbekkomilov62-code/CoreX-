@@ -438,6 +438,12 @@ fun EditUserMessageDialog(
 @Composable
 fun ScreenAgentSheet(
     blockedKeywordsCount: Int,
+    intervalMs: Long = 1000L,
+    autoWatchEnabled: Boolean = false,
+    triggerOnVoiceEnabled: Boolean = true,
+    onIntervalChanged: (Long) -> Unit = {},
+    onAutoWatchChanged: (Boolean) -> Unit = {},
+    onTriggerOnVoiceChanged: (Boolean) -> Unit = {},
     onTryPrompt: (String) -> Unit,
     onOpenBlockedApps: () -> Unit,
     onDismiss: () -> Unit
@@ -458,6 +464,7 @@ fun ScreenAgentSheet(
     }
 
     val isActive = status.isServiceConnected || isEnabledInSettings
+    val safeIntervalMs = intervalMs.coerceIn(500L, 2000L)
     val quickPrompts = remember {
         listOf(
             "Hozirgi ekrandagi barcha elementlarni o'qib, nima borligini tushuntirib ber.",
@@ -493,7 +500,7 @@ fun ScreenAgentSheet(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "Ekranni ko'rish, tugma bosish, yozish va aylantirish",
+                        text = "0.5–2.0 soniya oralig'ida yoki gapirayotganda avtomatik tahlil",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -528,7 +535,11 @@ fun ScreenAgentSheet(
                             tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = if (isActive) "Holat: FAOL (Ruxsat berilgan)" else "Holat: O'chirilgan",
+                            text = when {
+                                status.isWatching -> "Holat: KUZATMOQDA (${status.watchIntervalMs / 1000.0}s • #${status.watchTickCount})"
+                                isActive -> "Holat: FAOL (Ruxsat berilgan)"
+                                else -> "Holat: O'chirilgan"
+                            },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -545,6 +556,107 @@ fun ScreenAgentSheet(
                             text = "Oxirgi amal: ${status.lastActionSummary}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // 0.5s - 2.0s Auto-Watch & Voice Trigger controls
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Avtomatik kuzatish (0.5s – 2.0s)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = "Ekranni belgilangan oraliqda yangilab turadi",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = autoWatchEnabled,
+                            onCheckedChange = onAutoWatchChanged,
+                            modifier = Modifier.testTag("screen_agent_auto_watch_switch")
+                        )
+                    }
+
+                    Text(
+                        text = "Oraliq: ${String.format(java.util.Locale.US, "%.1f", safeIntervalMs / 1000f)} soniya",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    androidx.compose.material3.Slider(
+                        value = safeIntervalMs.toFloat(),
+                        onValueChange = { raw ->
+                            val snapped = (kotlin.math.round(raw / 100f).toLong() * 100L).coerceIn(500L, 2000L)
+                            onIntervalChanged(snapped)
+                        },
+                        valueRange = 500f..2000f,
+                        steps = 14,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("screen_agent_interval_slider")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(500L, 1000L, 1500L, 2000L).forEach { presetMs ->
+                            androidx.compose.material3.FilterChip(
+                                selected = safeIntervalMs == presetMs,
+                                onClick = { onIntervalChanged(presetMs) },
+                                label = {
+                                    Text(
+                                        text = "${String.format(java.util.Locale.US, "%.1f", presetMs / 1000f)}s",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("screen_interval_chip_$presetMs")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Gapirayotganimda boshlash",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = "Jonli ovozli suhbatda gapirsangiz ekran darhol o'qiladi",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = triggerOnVoiceEnabled,
+                            onCheckedChange = onTriggerOnVoiceChanged,
+                            modifier = Modifier.testTag("screen_agent_voice_trigger_switch")
                         )
                     }
                 }
@@ -567,7 +679,7 @@ fun ScreenAgentSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "CoreX Ekran Agenti faqat siz buyruq berganingizda ekrandagi tugma va matnlarni o'qiydi, sizning nomingizdan bosadi yoki aylantiradi. Bank va to'lov ilovalari ($blockedKeywordsCount ta kalit so'z) avtomatik bloklanadi.",
+                        text = "CoreX Ekran Agenti faqat siz buyruq berganingizda yoki o'zingiz yoqqan 0.5–2.0s / ovoz rejimida ekranni o'qiydi. Bank va to'lov ilovalari ($blockedKeywordsCount ta kalit so'z) avtomatik bloklanadi.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

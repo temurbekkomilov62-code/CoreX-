@@ -10,12 +10,14 @@ import androidx.credentials.CredentialManager
 import com.example.AppContainer
 import com.example.accessibility.ScreenAgentBridge
 import com.example.ai.AiProvider
+import com.example.ai.AutoApiDetector
 import com.example.ai.ConnectionTestResult
 import com.example.ai.GeminiAgentEngine
 import com.example.ai.UnifiedAgentBrain
 import com.example.briefing.MorningBriefingManager
 import com.example.connectors.ConnectorActionResult
 import com.example.connectors.ConnectorClients
+import com.example.connectors.InstagramClient
 import com.example.data.AccentStyle
 import com.example.data.AppLanguage
 import com.example.data.ArtifactEntity
@@ -875,14 +877,30 @@ class ChatViewModel(
                     ?.let { "${UnifiedAgentBrain.systemPrompt}\n\n${it.systemPrompt}" }
                     ?: UnifiedAgentBrain.systemPrompt
 
+                val liveScreenContext = if (current.settings.screenAgentTriggerOnVoice && ScreenAgentBridge.activeService() != null) {
+                    val outcome = ScreenAgentBridge.readScreenElements(maxElements = 40)
+                    val formatted = ScreenAgentBridge.formatCompactScreenContext(outcome)
+                    if (formatted.isNotBlank()) {
+                        ScreenAgentBridge.updateLatestElementContext(formatted)
+                        "\n\nJONLI EKRAN KONTEKSTI (foydalanuvchi gapirayotganda olindi):\n$formatted"
+                    } else {
+                        ScreenAgentBridge.latestElementContext.takeIf { it.isNotBlank() }
+                            ?.let { "\n\nOXIRGI EKRAN KONTEKSTI:\n$it" }
+                            .orEmpty()
+                    }
+                } else {
+                    ""
+                }
+
                 val turnResult = agentEngine.runAgentTurn(
                     sessionId = sessionId,
-                    baseSystemPrompt = "$customInstructions\n\nOVOZLI QO'NG'IROQ REJIMI: Qisqa, tabiiy va suhbatga mos javob ber.",
+                    baseSystemPrompt = "$customInstructions$liveScreenContext\n\nOVOZLI QO'NG'IROQ REJIMI: 1-2 ta qisqa, tabiiy gapda darhol javob ber.",
                     historyMessages = historyBefore,
                     memoryFacts = memoryFacts,
                     userPrompt = spokenPrompt,
                     attachedBitmap = bitmap,
                     settings = current.settings,
+                    isVoiceTurn = true,
                     onToolProgress = { status ->
                         draft.value = draft.value.copy(generationState = GenerationUiState.Thinking(status))
                     },
@@ -1067,6 +1085,69 @@ class ChatViewModel(
         }
     }
 
+    fun saveInstagramConfig(token: String, userId: String = "", username: String = "") {
+        viewModelScope.launch {
+            preferences.saveInstagramConfig(token.trim(), userId.trim(), username.trim())
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(true, "Instagram sozlamalari saqlandi")
+            )
+        }
+    }
+
+    fun verifyInstagramProfile() {
+        val token = uiState.value.settings.instagramAccessToken
+        runConnectorAction {
+            val (result, profile) = InstagramClient.verifyAndFetchProfile(token)
+            if (profile != null) {
+                preferences.saveInstagramConfig(token, profile.userId, profile.username)
+            }
+            result
+        }
+    }
+
+    fun fetchInstagramMedia() {
+        val s = uiState.value.settings
+        runConnectorAction {
+            InstagramClient.listRecentMedia(s.instagramAccessToken, s.instagramUserId, limit = 8)
+        }
+    }
+
+    fun disconnectInstagram() {
+        viewModelScope.launch {
+            preferences.disconnectInstagram()
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(true, "Instagram akkaunt uzildi")
+            )
+        }
+    }
+
+    fun setScreenAgentIntervalMs(intervalMs: Long) {
+        val safe = intervalMs.coerceIn(500L, 2000L)
+        viewModelScope.launch {
+            preferences.setScreenAgentIntervalMs(safe)
+            if (uiState.value.settings.screenAgentAutoWatch || ScreenAgentBridge.status.value.isWatching) {
+                ScreenAgentBridge.startAutoWatch(viewModelScope, safe)
+            }
+        }
+    }
+
+    fun setScreenAgentAutoWatch(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setScreenAgentAutoWatch(enabled)
+            if (enabled) {
+                ScreenAgentBridge.startAutoWatch(viewModelScope, uiState.value.settings.screenAgentIntervalMs)
+            } else {
+                ScreenAgentBridge.stopAutoWatch()
+            }
+        }
+    }
+
+    fun setScreenAgentTriggerOnVoice(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setScreenAgentTriggerOnVoice(enabled)
+        }
+    }
+
     fun addWebhook(name: String, url: String, method: String) {
         val valid = ConnectorClients.validateSafeWebhookUrl(url)
         if (valid.isFailure) {
@@ -1170,7 +1251,60 @@ class ChatViewModel(
     }
 
     fun saveProviderApiKey(provider: AiProvider, apiKey: String) {
-        viewModelScope.launch { preferences.setProviderApiKey(provider, apiKey) }
+        viewModelScope.launch {
+            preferences.setProviderApiKey(provider, apiKey)
+            if (provider == AiProvider.AUTO_API && apiKey.isNotBlank()) {
+                detectAutoApi(apiKey, uiState.value.settings.autoDetectedBaseUrl)
+            }
+        }
+    }
+
+    fun detectAutoApi(apiKey: String, hintUrl: String = "") {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) {
+            draft.value = draft.value.copy(
+                connectionTestResult = ConnectionTestResult(false, 0L, "Avval API kalitni kiriting.")
+            )
+            return
+        }
+        if (draft.value.isDiscoveringModels) return
+        draft.value = draft.value.copy(isDiscoveringModels = true, connectionTestResult = null)
+        viewModelScope.launch {
+            try {
+                preferences.setProviderApiKey(AiProvider.AUTO_API, cleanKey)
+                val detected = AutoApiDetector.detectAndProbe(cleanKey, hintUrl)
+                preferences.saveAutoApiDetection(
+                    baseUrl = detected.baseUrl,
+                    protocol = detected.protocol,
+                    label = detected.detectedLabel,
+                    model = detected.suggestedModel.ifBlank { null }
+                )
+                draft.value = draft.value.copy(
+                    isDiscoveringModels = false,
+                    discoveredModels = detected.discoveredModels,
+                    connectionTestResult = ConnectionTestResult(
+                        success = detected.verifiedLive || detected.baseUrl.isNotBlank(),
+                        latencyMs = 0L,
+                        message = buildString {
+                            append(detected.detectedLabel)
+                            append(" (${detected.protocol})")
+                            if (detected.baseUrl.isNotBlank()) append(" • ${detected.baseUrl}")
+                            if (detected.discoveredModels.isNotEmpty()) append(" • ${detected.discoveredModels.size} model")
+                            if (detected.statusMessage.isNotBlank()) append("\n${detected.statusMessage}")
+                        }
+                    )
+                )
+            } catch (e: Exception) {
+                draft.value = draft.value.copy(
+                    isDiscoveringModels = false,
+                    connectionTestResult = ConnectionTestResult(
+                        false,
+                        0L,
+                        e.localizedMessage ?: "URL va modellarni aniqlab bo'lmadi"
+                    )
+                )
+            }
+        }
     }
 
     fun saveCustomBaseUrl(baseUrl: String) {
@@ -1300,7 +1434,7 @@ class ChatViewModel(
         draft.value = draft.value.copy(
             activeTab = MainTab.CHAT,
             pendingImagePath = null,
-            generationState = GenerationUiState.Thinking("Kalitsiz CoreX rasm chizmoqda...")
+            generationState = GenerationUiState.Thinking("Rasm yaratilmoqda...")
         )
         activeGenerationJob = viewModelScope.launch {
             try {
@@ -1639,6 +1773,7 @@ class ChatViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        ScreenAgentBridge.stopAutoWatch()
         voiceController.release()
     }
 

@@ -244,12 +244,6 @@ fun DrawerSidebarContent(
                         testTag = "drawer_screen_agent_button",
                         onClick = onOpenScreenAgent
                     )
-                    SidebarActionRow(
-                        icon = Icons.Outlined.Build,
-                        label = "Agent vositalari",
-                        testTag = "drawer_tools_button",
-                        onClick = onOpenTools
-                    )
                 }
             }
 
@@ -276,7 +270,7 @@ fun DrawerSidebarContent(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = if (toolsExpanded) "Xotira va vositalar ▴" else "Xotira, Ekran agenti ▾",
+                        text = if (toolsExpanded) "Xotira va ekran agenti ▴" else "Xotira va ekran agenti ▾",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

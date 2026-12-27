@@ -299,9 +299,9 @@ fun LiveVoiceCallOverlay(
                 )
 
                 val helperNote = when {
-                    voiceState.isKeylessSttRecording -> "Kalitsiz O'zbekcha AI STT • Tugatish uchun mikrofonni bosing"
-                    voiceState.isSynthesizingAudio -> "CoreX AI (Kalitsiz) o'zbekcha ovoz tayyorlamoqda..."
-                    language == AppLanguage.UZ -> "Kalitsiz O'zbekcha AI Ovoz • Gapirish uchun mikrofonni bosing"
+                    voiceState.isKeylessSttRecording -> "O'zbekcha AI STT • Tugatish uchun mikrofonni bosing"
+                    voiceState.isSynthesizingAudio -> "O'zbekcha AI ovoz tayyorlanmoqda..."
+                    language == AppLanguage.UZ -> "O'zbekcha AI Ovoz • Gapirish uchun mikrofonni bosing"
                     else -> null
                 }
                 if (helperNote != null) {

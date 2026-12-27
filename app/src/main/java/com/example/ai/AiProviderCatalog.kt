@@ -12,17 +12,27 @@ enum class AiProvider(
 ) {
     COREX_KEYLESS(
         id = "COREX_KEYLESS",
-        displayName = "CoreX Kalitsiz (Firebase)",
-        subtitleUz = "API kalitsiz ishlaydi • App Check himoyali",
+        displayName = "gemini-3.5-flash-lite",
+        subtitleUz = "Standart tezkor model • Firebase orqali boshqariladi",
         requiresApiKey = false,
         supportsCustomBaseUrl = false,
         defaultBaseUrl = "",
-        defaultModel = "gemini-4-hydrogen",
+        defaultModel = "gemini-3.5-flash-lite",
         presetModels = listOf(
-            "gemini-4-hydrogen",
             "gemini-3.5-flash-lite",
+            "gemini-4-hydrogen",
             "gemini-3.8-flash"
         )
+    ),
+    AUTO_API(
+        id = "AUTO_API",
+        displayName = "Avto API (URL avto-topish)",
+        subtitleUz = "Faqat API kalitni kiriting — URL va model o'zi topiladi",
+        requiresApiKey = true,
+        supportsCustomBaseUrl = true,
+        defaultBaseUrl = "",
+        defaultModel = "gpt-4o-mini",
+        presetModels = emptyList()
     ),
     OPENAI(
         id = "OPENAI",

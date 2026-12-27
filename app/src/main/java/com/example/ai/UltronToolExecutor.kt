@@ -21,6 +21,7 @@ import android.app.ActivityManager
 import com.example.accessibility.ScreenAgentBridge
 import com.example.connectors.ConnectorActionResult
 import com.example.connectors.ConnectorClients
+import com.example.connectors.InstagramClient
 import com.example.data.ChatRepository
 import com.example.data.PreferencesRepository
 import com.example.mcp.McpClient
@@ -329,6 +330,34 @@ class UltronToolExecutor(
                 "payloadJson" to Schema.string(description = "Optional JSON payload string")
             ),
             optionalParameters = listOf("payloadJson")
+        ),
+        FunctionDeclaration(
+            name = "instagram_get_profile",
+            description = "Fetches the connected Instagram account profile (username, ID, account type, media count).",
+            parameters = emptyMap()
+        ),
+        FunctionDeclaration(
+            name = "instagram_list_media",
+            description = "Lists recent posts and Reels from the connected Instagram account with captions, likes, comments, and IDs.",
+            parameters = mapOf(
+                "limit" to Schema.integer(description = "Number of posts to fetch (1-20, default 8)")
+            ),
+            optionalParameters = listOf("limit")
+        ),
+        FunctionDeclaration(
+            name = "instagram_get_insights",
+            description = "Returns engagement insights (reach, likes, comments, saved, shares) for an Instagram post/Reel ID.",
+            parameters = mapOf(
+                "mediaId" to Schema.string(description = "Numeric Instagram media ID")
+            )
+        ),
+        FunctionDeclaration(
+            name = "instagram_publish_post",
+            description = "Publishes an image post to the connected Instagram Business/Creator account using a public HTTPS image URL and caption.",
+            parameters = mapOf(
+                "imageUrl" to Schema.string(description = "Publicly accessible https:// image URL"),
+                "caption" to Schema.string(description = "Post caption text (max 2200 chars)")
+            )
         ),
         FunctionDeclaration(
             name = "screen_agent_status",
@@ -920,6 +949,46 @@ class UltronToolExecutor(
                         success = res.success
                         connectorResultToJson(res)
                     }
+                }
+                "instagram_get_profile" -> {
+                    val s = preferences.currentSettingsSnapshot()
+                    val (res, profile) = InstagramClient.verifyAndFetchProfile(s.instagramAccessToken)
+                    if (profile != null) {
+                        preferences.saveInstagramConfig(s.instagramAccessToken, profile.userId, profile.username)
+                    }
+                    summary = res.summary
+                    success = res.success
+                    connectorResultToJson(res)
+                }
+                "instagram_list_media" -> {
+                    val s = preferences.currentSettingsSnapshot()
+                    val limit = argInt(call, "limit") ?: 8
+                    val res = InstagramClient.listRecentMedia(s.instagramAccessToken, s.instagramUserId, limit)
+                    summary = res.summary
+                    success = res.success
+                    connectorResultToJson(res)
+                }
+                "instagram_get_insights" -> {
+                    val s = preferences.currentSettingsSnapshot()
+                    val mediaId = argString(call, "mediaId").orEmpty()
+                    val res = InstagramClient.getMediaInsights(s.instagramAccessToken, mediaId)
+                    summary = res.summary
+                    success = res.success
+                    connectorResultToJson(res)
+                }
+                "instagram_publish_post" -> {
+                    val s = preferences.currentSettingsSnapshot()
+                    val imageUrl = argString(call, "imageUrl").orEmpty()
+                    val caption = argString(call, "caption").orEmpty()
+                    val res = InstagramClient.publishImagePost(
+                        accessToken = s.instagramAccessToken,
+                        userId = s.instagramUserId,
+                        imageUrl = imageUrl,
+                        caption = caption
+                    )
+                    summary = res.summary
+                    success = res.success
+                    connectorResultToJson(res)
                 }
                 "screen_agent_status" -> {
                     val result = getScreenAgentStatus()
