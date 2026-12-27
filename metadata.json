@@ -1,0 +1,6 @@
+{
+  "name": "CoreX",
+  "description": "OpenJarvis, Ultron, Skydive, FreeBuff va Claude imkoniyatlari jamlangan O'zbekcha Material 3 AI yordamchi",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

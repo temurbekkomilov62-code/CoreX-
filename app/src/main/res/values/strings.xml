@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">CoreX</string>
+    <string name="action_new_chat">Yangi suhbat</string>
+    <string name="action_open_drawer">Yon panelni ochish</string>
+    <string name="action_send">Yuborish</string>
+    <string name="action_stop">To\'xtatish</string>
+    <string name="action_voice_input">Ovozli kiritish</string>
+    <string name="action_attach_photo">Rasm biriktirish</string>
+    <string name="action_take_photo">Kamera bilan olish</string>
+    <string name="action_memory">Doimiy xotira</string>
+    <string name="action_settings">Sozlamalar</string>
+    <string name="action_tools">Agent vositalari</string>
+    <string name="composer_hint">CoreXga savol yozing yoki buyruq bering...</string>
+    <string name="welcome_title">Salom, men CoreX</string>
+    <string name="welcome_subtitle">OpenJarvis, Ultron, Skydive va FreeBuff kuchlari bitta yagona agentda</string>
+    <string name="empty_history">Hali saqlangan suhbatlar yo\'q</string>
+    <string name="retry">Qayta urinish</string>
+    <string name="accessibility_service_label">CoreX Ekran Agenti</string>
+    <string name="accessibility_service_description">CoreX sizning buyrug\'ingizga ko\'ra ekrandagi elementlarni o\'qiydi, tugmalarni bosadi, matn kiritadi va ilovalarda yordam beradi. Bank va to\'lov ilovalari xavfsizlik uchun avtomatik bloklangan.</string>
+</resources>

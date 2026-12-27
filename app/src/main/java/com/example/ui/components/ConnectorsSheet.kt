@@ -1,0 +1,712 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Http
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Power
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.connectors.ConnectorActionResult
+import com.example.data.UserSettings
+import com.example.data.WebhookConfig
+import com.example.ui.theme.CoreXBrandTokens
+
+private enum class ConnectorFilter(val label: String) {
+    ALL("Hammasi"),
+    GOOGLE("Google & Bulut"),
+    DEV_TOOLS("Git · Telegram · Webhook")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConnectorsSheet(
+    settings: UserSettings,
+    isBusy: Boolean,
+    lastActionResult: ConnectorActionResult?,
+    onConnectGoogle: () -> Unit,
+    onDisconnectGoogle: () -> Unit,
+    onTestGoogleDrive: () -> Unit,
+    onTestGmail: () -> Unit,
+    onTestCalendar: () -> Unit,
+    onSaveGitHub: (token: String, username: String) -> Unit,
+    onFetchGitHubRepos: () -> Unit,
+    onSaveTelegram: (botToken: String, chatId: String) -> Unit,
+    onVerifyTelegramBot: () -> Unit,
+    onSendTestTelegram: (text: String) -> Unit,
+    onAddWebhook: (name: String, url: String, method: String) -> Unit,
+    onTriggerWebhook: (WebhookConfig) -> Unit,
+    onRemoveWebhook: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedFilter by remember { mutableStateOf(ConnectorFilter.ALL) }
+    var showAddWebhookDialog by remember { mutableStateOf(false) }
+
+    var ghToken by remember(settings.githubToken) { mutableStateOf(settings.githubToken) }
+    var ghUser by remember(settings.githubUsername) { mutableStateOf(settings.githubUsername) }
+    var tgToken by remember(settings.telegramBotToken) { mutableStateOf(settings.telegramBotToken) }
+    var tgChatId by remember(settings.telegramChatId) { mutableStateOf(settings.telegramChatId) }
+    var tgTestText by remember { mutableStateOf("Salom! CoreX orqali test xabar.") }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header row with + Webhook gradient CTA (Screenshot 6)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Connectors",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = "Bulut, Git, AI va Tashqi Xizmatlar • ${settings.activeConnectorsCount()} faol",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                val brush = CoreXBrandTokens.ctaBrush()
+                Button(
+                    onClick = { showAddWebhookDialog = true },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("add_webhook_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .background(brush)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Webhook",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            // Filter Pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ConnectorFilter.entries.forEach { filter ->
+                    FilterChip(
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
+                        label = { Text(filter.label) },
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("connector_filter_${filter.name}")
+                    )
+                }
+            }
+
+            if (isBusy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = "Xizmat bilan bog'lanilmoqda...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            lastActionResult?.let { res ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (res.success) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = res.summary,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (res.success) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            }
+                        )
+                        if (res.details.isNotBlank()) {
+                            Text(
+                                text = res.details,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (res.success) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Google Workspace Section
+            if (selectedFilter == ConnectorFilter.ALL || selectedFilter == ConnectorFilter.GOOGLE) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (settings.googleWorkspaceConnected) {
+                                    Icons.Rounded.CloudDone
+                                } else {
+                                    Icons.Rounded.Power
+                                },
+                                contentDescription = null,
+                                tint = if (settings.googleWorkspaceConnected) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Google Workspace (Drive, Gmail, Calendar)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = if (settings.googleWorkspaceConnected) {
+                                        "Ulangan: ${settings.googleWorkspaceEmail.ifBlank { "Google hisobi" }}"
+                                    } else {
+                                        "Ulanmagan — real Drive, Gmail va Taqvim uchun ulang"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (!settings.googleWorkspaceConnected || settings.googleAccessToken.isBlank()) {
+                            GradientPillButton(
+                                text = "Google bilan ulash (Sign in with Google)",
+                                onClick = onConnectGoogle,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("google_workspace_connect_button")
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onTestGoogleDrive,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("test_drive_button")
+                                ) {
+                                    Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text("Drive fayllar")
+                                }
+                                OutlinedButton(
+                                    onClick = onTestGmail,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("test_gmail_button")
+                                ) {
+                                    Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text("Gmail xatlar")
+                                }
+                                OutlinedButton(
+                                    onClick = onTestCalendar,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("test_calendar_button")
+                                ) {
+                                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text("Calendar")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onConnectGoogle,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Text("Qayta ulash")
+                                }
+                                TextButton(
+                                    onClick = onDisconnectGoogle,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("google_workspace_disconnect_button")
+                                ) {
+                                    Text("Uzish", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // GitHub & Telegram & Webhook section
+            if (selectedFilter == ConnectorFilter.ALL || selectedFilter == ConnectorFilter.DEV_TOOLS) {
+                // GitHub Card (Screenshot 015406)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Code, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+                                Column {
+                                    Text(
+                                        text = "GitHub",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = if (settings.githubToken.isNotBlank() || settings.githubUsername.isNotBlank()) {
+                                            "Sozlangan (${settings.githubUsername.ifBlank { "Token" }})"
+                                        } else {
+                                            "Ulanmagan"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (settings.githubToken.isNotBlank()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Ulangan",
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = ghUser,
+                            onValueChange = { ghUser = it },
+                            label = { Text("GitHub Username (masalan: octocat)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = ghToken,
+                            onValueChange = { ghToken = it },
+                            label = { Text("GitHub Personal Access Token (ixtiyoriy)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GradientPillButton(
+                                text = "Saqlash",
+                                onClick = { onSaveGitHub(ghToken, ghUser) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("save_github_button")
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    onSaveGitHub(ghToken, ghUser)
+                                    onFetchGitHubRepos()
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("fetch_github_repos_button")
+                            ) {
+                                Text("Repolarni ko'rish")
+                            }
+                        }
+                    }
+                }
+
+                // Telegram Bot API Card
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Send, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            Column {
+                                Text(
+                                    text = "Telegram (Bot API)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = if (settings.telegramBotToken.isNotBlank()) {
+                                        "Bot token saqlangan"
+                                    } else {
+                                        "Ulanmagan"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = tgToken,
+                            onValueChange = { tgToken = it },
+                            label = { Text("Telegram Bot Token (@BotFather)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = tgChatId,
+                            onValueChange = { tgChatId = it },
+                            label = { Text("Chat ID yoki @username") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GradientPillButton(
+                                text = "Saqlash",
+                                onClick = { onSaveTelegram(tgToken, tgChatId) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("save_telegram_button")
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    onSaveTelegram(tgToken, tgChatId)
+                                    onVerifyTelegramBot()
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("verify_telegram_button")
+                            ) {
+                                Text("Botni tekshirish")
+                            }
+                        }
+
+                        if (tgToken.isNotBlank() && tgChatId.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = tgTestText,
+                                    onValueChange = { tgTestText = it },
+                                    label = { Text("Xabar matni") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(
+                                    onClick = { onSendTestTelegram(tgTestText) },
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("send_test_telegram_button")
+                                ) {
+                                    Text("Yuborish")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Webhooks Card
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Http, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                                Text(
+                                    text = "Custom Webhooks (${settings.webhooks.size})",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            TextButton(
+                                onClick = { showAddWebhookDialog = true },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("+ Qo'shish")
+                            }
+                        }
+
+                        if (settings.webhooks.isEmpty()) {
+                            Text(
+                                text = "Hali webhook qo'shilmagan. HTTPS API yoki avtomatizatsiya (n8n, Make, Zapier) ulashingiz mumkin.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            settings.webhooks.forEach { hook ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${hook.method} • ${hook.name}",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                            )
+                                            Text(
+                                                text = hook.url,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        IconButton(onClick = { onTriggerWebhook(hook) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = "Webhook ishga tushirish",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        IconButton(onClick = { onRemoveWebhook(hook.id) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Webhook o'chirish",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+    if (showAddWebhookDialog) {
+        AddWebhookDialog(
+            onConfirm = { name, url, method ->
+                onAddWebhook(name, url, method)
+                showAddWebhookDialog = false
+            },
+            onDismiss = { showAddWebhookDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun AddWebhookDialog(
+    onConfirm: (name: String, url: String, method: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("https://") }
+    var method by remember { mutableStateOf("POST") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Yangi HTTPS Webhook") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nomi (masalan: n8n hisobot)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("HTTPS URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("POST", "GET").forEach { m ->
+                        FilterChip(
+                            selected = method == m,
+                            onClick = { method = m },
+                            label = { Text(m) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(name, url, method) },
+                enabled = name.isNotBlank() && url.startsWith("https://", ignoreCase = true)
+            ) {
+                Text("Qo'shish")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Bekor qilish")
+            }
+        }
+    )
+}

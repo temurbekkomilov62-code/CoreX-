@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's CoreX profile and token usage summary.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in CoreX."
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google account email (owner-only PII)."
+        },
+        "preferredProvider": {
+          "type": "string",
+          "description": "Active AI provider identifier."
+        },
+        "preferredModel": {
+          "type": "string",
+          "description": "Active AI model identifier."
+        },
+        "totalTokens": {
+          "type": "integer",
+          "description": "Total cumulative tokens tracked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredProvider",
+        "preferredModel",
+        "totalTokens",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSession": {
+      "title": "CloudSession",
+      "description": "User's synced CoreX conversation summary.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "localSessionId": {
+          "type": "integer",
+          "description": "Local Room session identifier."
+        },
+        "title": {
+          "type": "string",
+          "description": "Conversation title."
+        },
+        "modeKey": {
+          "type": "string",
+          "description": "Assistant mode key."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Number of messages in session."
+        },
+        "lastPreview": {
+          "type": "string",
+          "description": "Latest message preview text."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "localSessionId",
+        "title",
+        "modeKey",
+        "messageCount",
+        "lastPreview",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudMemory": {
+      "title": "CloudMemory",
+      "description": "Persistent user memory fact synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "category": {
+          "type": "string",
+          "description": "Fact category label."
+        },
+        "content": {
+          "type": "string",
+          "description": "Fact content text."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "category",
+        "content",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudReminder": {
+      "title": "CloudReminder",
+      "description": "Scheduled user reminder synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Reminder title."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional reminder notes."
+        },
+        "triggerAtMillis": {
+          "type": "integer",
+          "description": "Trigger epoch time in milliseconds."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the reminder has been completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "notes",
+        "triggerAtMillis",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Authenticated user's CoreX profile document."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/CloudSession"
+      },
+      "description": "User-owned conversation summaries synced to Firestore."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": {
+        "$ref": "#/entities/CloudMemory"
+      },
+      "description": "User-owned long-term memory facts synced to Firestore."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": {
+        "$ref": "#/entities/CloudReminder"
+      },
+      "description": "User-owned reminders synced to Firestore."
+    }
+  }
+}
