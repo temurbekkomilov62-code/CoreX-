@@ -41,6 +41,8 @@ object UnifiedAgentBrain {
              • `instagram_list_media` — oxirgi post va Reels'larni izoh, layk, kommentariya va havolalari bilan o'qish.
              • `instagram_get_insights` — post/Reels statistikasi (reach, likes, comments, saved, shares).
              • `instagram_publish_post` — ommaviy `https://` rasm URL va caption bilan yangi post joylash.
+             • `instagram_reply_comment` — kommentariyaga javob yozish.
+             • `instagram_publish_reel` — Reels video yuklash.
            - Agar Instagram ulanmagan bo'lsa, foydalanuvchiga Connectors bo'limida Instagram Token ulashni qisqa tushuntir.
 
         6. Chat ichida Rasm, Fayl va Video generatsiyasi (alohida Studio yoki Vositalar bo'limisiz):

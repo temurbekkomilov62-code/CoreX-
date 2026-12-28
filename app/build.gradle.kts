@@ -45,11 +45,15 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      buildConfigField("String", "APPCHECK_DEBUG_TOKEN_OVERRIDE", "\"\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      val appCheckOverride = (System.getenv("APPCHECK_DEBUG_TOKEN_OVERRIDE") ?: "")
+          .replace(Regex("[^a-zA-Z0-9-]"), "")
+      buildConfigField("String", "APPCHECK_DEBUG_TOKEN_OVERRIDE", "\"$appCheckOverride\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

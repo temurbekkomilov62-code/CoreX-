@@ -600,7 +600,8 @@ fun ChatScreen(
                 onPlayVideo = { path, title -> videoToPlay = path to title },
                 onSaveMediaFile = saveMediaFile,
                 onOpenMediaFile = openMediaFile,
-                onShareMediaFile = shareMediaFile
+                onShareMediaFile = shareMediaFile,
+                onStopAutoWatch = { viewModel.setScreenAgentAutoWatch(false) }
             )
         }
 
@@ -973,7 +974,8 @@ private fun ChatScaffoldBody(
     onPlayVideo: (path: String, title: String) -> Unit,
     onSaveMediaFile: (path: String, name: String, mimeType: String) -> Unit,
     onOpenMediaFile: (path: String, mimeType: String) -> Unit,
-    onShareMediaFile: (path: String, name: String, mimeType: String) -> Unit
+    onShareMediaFile: (path: String, name: String, mimeType: String) -> Unit,
+    onStopAutoWatch: () -> Unit
 ) {
     val listState = rememberLazyListState()
     val showBottomBar = uiState.activeTab == MainTab.AGENT_ROOM || uiState.messages.isEmpty()
@@ -1245,6 +1247,14 @@ private fun ChatScaffoldBody(
                     }
                 }
 
+                val screenAgentStatus by ScreenAgentBridge.status.collectAsStateWithLifecycle()
+                if (uiState.settings.screenAgentAutoWatch && screenAgentStatus.isWatching) {
+                    ScreenAgentFloatingWatcherIndicator(
+                        status = screenAgentStatus,
+                        onStopAutoWatch = onStopAutoWatch
+                    )
+                }
+
                 ChatComposer(
                     text = uiState.composerText,
                     pendingImagePath = uiState.pendingImagePath,
@@ -1269,6 +1279,57 @@ private fun ChatScaffoldBody(
                         .widthIn(max = 760.dp)
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenAgentFloatingWatcherIndicator(
+    status: com.example.accessibility.ScreenAgentStatus,
+    onStopAutoWatch: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("floating_screen_watcher_indicator")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Ekran kuzatilmoqda (${status.watchIntervalMs / 1000.0}s • #${status.watchTickCount})",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                if (status.activePackageName.isNotBlank()) {
+                    Text(
+                        text = status.activePackageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            TextButton(
+                onClick = onStopAutoWatch,
+                modifier = Modifier.heightIn(min = 36.dp)
+            ) {
+                Text("To'xtatish", color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -1457,7 +1518,7 @@ private fun ErrorStatusCard(
                                 text = debugToken,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )

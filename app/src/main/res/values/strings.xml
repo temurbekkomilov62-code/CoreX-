@@ -21,7 +21,7 @@
     <string name="shortcut_new_chat_long">CoreXda yangi suhbat boshlash</string>
     <string name="shortcut_voice_short">Ovozli suhbat</string>
     <string name="shortcut_voice_long">CoreX bilan jonli ovozli suhbat</string>
-    <string name="shortcut_studio_short">Media Studio</string>
+    <string name="shortcut_studio_short">Tez yaratish</string>
     <string name="shortcut_studio_long">Rasm, PDF/Word yoki video yaratish</string>
     <string name="widget_label">CoreX Tezkor</string>
     <string name="widget_description">Bosh ekrandan 1 bosishda CoreXga yozish yoki ovozli savol berish</string>

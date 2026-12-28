@@ -360,6 +360,24 @@ class UltronToolExecutor(
             )
         ),
         FunctionDeclaration(
+            name = "instagram_reply_comment",
+            description = "Replies to a specific Instagram comment ID with message text.",
+            parameters = mapOf(
+                "commentId" to Schema.string(description = "Instagram comment ID"),
+                "message" to Schema.string(description = "Reply text message")
+            )
+        ),
+        FunctionDeclaration(
+            name = "instagram_publish_reel",
+            description = "Publishes an Instagram Reels video post using a public https:// videoUrl, caption, and optional coverUrl.",
+            parameters = mapOf(
+                "videoUrl" to Schema.string(description = "Public https:// MP4 video URL"),
+                "caption" to Schema.string(description = "Reels caption text"),
+                "coverUrl" to Schema.string(description = "Optional cover image URL")
+            ),
+            optionalParameters = listOf("coverUrl")
+        ),
+        FunctionDeclaration(
             name = "screen_agent_status",
             description = "Checks whether the SkyDive CoreX Accessibility Screen Agent is enabled in Android Settings and returns the active foreground app package.",
             parameters = emptyMap()
@@ -985,6 +1003,35 @@ class UltronToolExecutor(
                         userId = s.instagramUserId,
                         imageUrl = imageUrl,
                         caption = caption
+                    )
+                    summary = res.summary
+                    success = res.success
+                    connectorResultToJson(res)
+                }
+                "instagram_reply_comment" -> {
+                    val s = preferences.currentSettingsSnapshot()
+                    val commentId = argString(call, "commentId").orEmpty()
+                    val message = argString(call, "message").orEmpty()
+                    val res = InstagramClient.replyToComment(
+                        accessToken = s.instagramAccessToken,
+                        commentId = commentId,
+                        message = message
+                    )
+                    summary = res.summary
+                    success = res.success
+                    connectorResultToJson(res)
+                }
+                "instagram_publish_reel" -> {
+                    val s = preferences.currentSettingsSnapshot()
+                    val videoUrl = argString(call, "videoUrl").orEmpty()
+                    val caption = argString(call, "caption").orEmpty()
+                    val coverUrl = argString(call, "coverUrl").orEmpty()
+                    val res = InstagramClient.publishReelPost(
+                        accessToken = s.instagramAccessToken,
+                        userId = s.instagramUserId,
+                        videoUrl = videoUrl,
+                        caption = caption,
+                        coverUrl = coverUrl
                     )
                     summary = res.summary
                     success = res.success

@@ -1145,6 +1145,8 @@ class ExternalApiEngine(
             JsonToolSpec("instagram_list_media", "Lists recent Instagram posts and Reels with captions, likes, comments, and IDs.", objSchema(mapOf("limit" to integer("Limit 1-20")))),
             JsonToolSpec("instagram_get_insights", "Gets engagement insights (reach, likes, comments, saved, shares) for an Instagram media ID.", objSchema(mapOf("mediaId" to str("Numeric media ID")), listOf("mediaId"))),
             JsonToolSpec("instagram_publish_post", "Publishes an image post to connected Instagram using a public https:// imageUrl and caption.", objSchema(mapOf("imageUrl" to str("Public https:// image URL"), "caption" to str("Post caption")), listOf("imageUrl", "caption"))),
+            JsonToolSpec("instagram_reply_comment", "Replies to a specific Instagram comment ID with message text.", objSchema(mapOf("commentId" to str("Instagram comment ID"), "message" to str("Reply text")), listOf("commentId", "message"))),
+            JsonToolSpec("instagram_publish_reel", "Publishes an Instagram Reels video post using a public https:// videoUrl, caption, and optional coverUrl.", objSchema(mapOf("videoUrl" to str("Public https:// MP4 video URL"), "caption" to str("Reels caption"), "coverUrl" to str("Optional cover image URL")), listOf("videoUrl", "caption"))),
             JsonToolSpec("screen_agent_status", "Checks if SkyDive CoreX Accessibility Screen Agent is enabled and returns active foreground app.", objSchema(emptyMap())),
             JsonToolSpec(
                 "screen_read_elements",

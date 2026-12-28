@@ -56,6 +56,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Debug APK
+        env:
+          APPCHECK_DEBUG_TOKEN_OVERRIDE: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" --console=plain
 
       - name: Upload APK Artifact

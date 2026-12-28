@@ -44,6 +44,7 @@ private val TOOL_TRIGGER_KEYWORDS = listOf(
     // Device / Ultron / SkyDive
     "och", "open", "ilova", "app", "ekran", "screen", "bos", "click", "scroll", "aylantir",
     "skrinshot", "screenshot", "taymer", "timer", "budilnik", "alarm", "eslatma", "remind",
+    "bosib tur", "swipe", "sur", "orqaga", "home", "bosh ekran", "uyga", "kut", "qayt",
     "kalendar", "calendar", "xarita", "map", "yo'nalish", "navigat", "qo'ng'iroq", "call",
     "sms", "email", "pochta", "xabar", "sozlama", "setting", "batareya", "battery", "zaryad",
     "ram", "xotira", "storage", "diagnostik", "telefon", "nusxa", "copy", "clipboard", "ulash",
@@ -54,12 +55,13 @@ private val TOOL_TRIGGER_KEYWORDS = listOf(
     // Media / Files / Workspace / Code
     "rasm", "chiz", "image", "draw", "surat", "foto", "video", "mp4", "pdf", "word", "docx",
     "fayl", "file", "hujjat", "pptx", "slayd", "taqdimot", "artefakt", "artifact", "saqla",
-    "workspace", "papka", "o'qi", "yuklab", "generate", "yarat",
+    "workspace", "papka", "o'qi", "yuklab", "generate", "yarat", "kod", "script", "tahrir",
     // Math / Dev / External APIs / Connectors / MCP
     "hisobla", "calc", "konvert", "convert", "base64", "sha256", "md5", "uuid", "json",
     "github", "repo", "telegram", "bot", "drive", "gmail", "sheet", "docs", "webhook",
-    "instagram", "insta", "ig", "post", "reel", "reels", "story", "profil", "obunachi", "stat",
-    "mcp", "server", "api", "fetch", "get ", "post "
+    "instagram", "insta", "ig", "post", "reel", "reels", "story", "profil", "obunachi",
+    "layk", "like", "komment", "comment", "obuna", "sahifa", "stat",
+    "mcp", "server", "api", "fetch", "get ", "post ", "vosita"
 )
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")

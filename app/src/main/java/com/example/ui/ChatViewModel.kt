@@ -580,10 +580,20 @@ class ChatViewModel(
         val fileBytes = attachment?.let { repository.readFileBytes(it.path) }
         val memoryFacts = repository.getLatestMemoryFacts()
 
-        val customInstructions = activeProject
+        val baseInstructions = activeProject
             ?.takeIf { !it.isBuiltIn && it.systemPrompt.isNotBlank() }
             ?.let { "${UnifiedAgentBrain.systemPrompt}\n\nQO'SHIMCHA LOYIHA KO'RSATMASI:\n${it.systemPrompt}" }
             ?: UnifiedAgentBrain.systemPrompt
+
+        val watchedScreenBlock = if (currentSettings.screenAgentAutoWatch && ScreenAgentBridge.activeService() != null) {
+            ScreenAgentBridge.latestElementContext.takeIf { it.isNotBlank() }
+                ?.let { "\n\nJONLI KUZATILAYOTGAN EKRAN KONTEKSTI:\n$it" }
+                .orEmpty()
+        } else {
+            ""
+        }
+
+        val customInstructions = baseInstructions + watchedScreenBlock
 
         val turnResult = agentEngine.runAgentTurn(
             sessionId = sessionId,

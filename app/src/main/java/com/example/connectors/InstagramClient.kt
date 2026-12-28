@@ -294,6 +294,123 @@ object InstagramClient {
         }
     }
 
+    suspend fun replyToComment(
+        accessToken: String,
+        commentId: String,
+        message: String
+    ): ConnectorActionResult = withContext(Dispatchers.IO) {
+        val cleanToken = accessToken.trim()
+        val cleanId = commentId.trim()
+        val cleanMsg = message.trim()
+        if (cleanToken.isBlank() || cleanId.isBlank() || cleanMsg.isBlank()) {
+            return@withContext ConnectorActionResult(false, "Token, komment ID va xabar kiritilishi shart.")
+        }
+        try {
+            val body = FormBody.Builder()
+                .add("message", cleanMsg.take(1000))
+                .add("access_token", cleanToken)
+                .build()
+            val req = Request.Builder()
+                .url("https://graph.instagram.com/$cleanId/replies")
+                .post(body)
+                .build()
+            http.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext ConnectorActionResult(
+                        false,
+                        "Kommentga javob yozib bo'lmadi (${resp.code})",
+                        extractError(raw)
+                    )
+                }
+                val replyId = JSONObject(raw).optString("id")
+                ConnectorActionResult(
+                    success = true,
+                    summary = "Kommentga javob yozildi! (ID: $replyId)",
+                    details = cleanMsg.take(100)
+                )
+            }
+        } catch (e: Exception) {
+            ConnectorActionResult(false, "Kommentga javob xatosi", e.localizedMessage.orEmpty())
+        }
+    }
+
+    suspend fun publishReelPost(
+        accessToken: String,
+        userId: String,
+        videoUrl: String,
+        caption: String,
+        coverUrl: String = ""
+    ): ConnectorActionResult = withContext(Dispatchers.IO) {
+        val cleanToken = accessToken.trim()
+        val cleanUserId = userId.trim()
+        if (cleanToken.isBlank() || cleanUserId.isBlank()) {
+            return@withContext ConnectorActionResult(false, "Instagram akkaunt ulanmagan.")
+        }
+        val safeVid = ConnectorClients.validateSafeWebhookUrl(videoUrl)
+        if (safeVid.isFailure) {
+            return@withContext ConnectorActionResult(false, "Reels video URL noto'g'ri: ${safeVid.exceptionOrNull()?.message}")
+        }
+        try {
+            val formBuilder = FormBody.Builder()
+                .add("media_type", "REELS")
+                .add("video_url", safeVid.getOrThrow())
+                .add("caption", caption.take(2200))
+                .add("access_token", cleanToken)
+            if (coverUrl.isNotBlank()) {
+                val safeCover = ConnectorClients.validateSafeWebhookUrl(coverUrl)
+                if (safeCover.isSuccess) {
+                    formBuilder.add("cover_url", safeCover.getOrThrow())
+                }
+            }
+            val createReq = Request.Builder()
+                .url("https://graph.instagram.com/$cleanUserId/media")
+                .post(formBuilder.build())
+                .build()
+            val creationId = http.newCall(createReq).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext ConnectorActionResult(
+                        false,
+                        "Reels konteyner yaratilmadi (${resp.code})",
+                        extractError(raw)
+                    )
+                }
+                JSONObject(raw).optString("id")
+            }
+            if (creationId.isBlank()) {
+                return@withContext ConnectorActionResult(false, "Reels konteyner ID olinmadi")
+            }
+
+            val publishBody = FormBody.Builder()
+                .add("creation_id", creationId)
+                .add("access_token", cleanToken)
+                .build()
+            val publishReq = Request.Builder()
+                .url("https://graph.instagram.com/$cleanUserId/media_publish")
+                .post(publishBody)
+                .build()
+            http.newCall(publishReq).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext ConnectorActionResult(
+                        false,
+                        "Reels chop etilmadi (${resp.code})",
+                        extractError(raw)
+                    )
+                }
+                val mediaId = JSONObject(raw).optString("id")
+                ConnectorActionResult(
+                    success = true,
+                    summary = "Instagram Reels muvaffaqiyatli yuklandi! (ID: $mediaId)",
+                    details = caption.take(120)
+                )
+            }
+        } catch (e: Exception) {
+            ConnectorActionResult(false, "Reels yuklash xatosi", e.localizedMessage.orEmpty())
+        }
+    }
+
     private fun extractError(raw: String): String {
         return try {
             JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty().ifBlank { raw.take(180) }
