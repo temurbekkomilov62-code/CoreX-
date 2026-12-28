@@ -64,6 +64,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.connectors.ConnectorActionResult
+import com.example.connectors.InstagramComment
+import com.example.connectors.InstagramMediaItem
 import com.example.data.UserSettings
 import com.example.data.WebhookConfig
 import com.example.mcp.McpServerConfig
@@ -72,7 +74,7 @@ import com.example.ui.theme.CoreXBrandTokens
 private enum class ConnectorFilter(val label: String) {
     ALL("Hammasi"),
     GOOGLE("Google & Bulut"),
-    DEV_TOOLS("IG · Git · MCP · Webhook")
+    DEV_TOOLS("IG · Git · OpenCode · MCP")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,9 +102,14 @@ fun ConnectorsSheet(
     onSaveInstagram: (token: String, userId: String, username: String) -> Unit = { _, _, _ -> },
     onVerifyInstagram: () -> Unit = {},
     onFetchInstagramMedia: () -> Unit = {},
+    instagramMediaItems: List<InstagramMediaItem> = emptyList(),
+    selectedInstagramMediaId: String = "",
+    instagramComments: List<InstagramComment> = emptyList(),
+    onLoadInstagramComments: (mediaId: String) -> Unit = {},
+    onReplyInstagramComment: (commentId: String, message: String) -> Unit = { _, _ -> },
     onDisconnectInstagram: () -> Unit = {},
     onSaveOpenCode: (enabled: Boolean, endpoint: String, apiKey: String) -> Unit = { _, _, _ -> },
-    onTestOpenCode: () -> Unit = {},
+    onTestOpenCode: (endpoint: String, apiKey: String) -> Unit = { _, _ -> },
     onDisconnectOpenCode: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
     onDismiss: () -> Unit
@@ -110,6 +117,7 @@ fun ConnectorsSheet(
     var selectedFilter by remember { mutableStateOf(ConnectorFilter.ALL) }
     var showAddWebhookDialog by remember { mutableStateOf(false) }
     var showAddMcpDialog by remember { mutableStateOf(false) }
+    var showIgCommentsDialog by remember { mutableStateOf(false) }
 
     var ghToken by remember(settings.githubToken) { mutableStateOf(settings.githubToken) }
     var ghUser by remember(settings.githubUsername) { mutableStateOf(settings.githubUsername) }
@@ -487,31 +495,54 @@ fun ConnectorsSheet(
                         }
 
                         if (settings.instagramAccessToken.isNotBlank()) {
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = onFetchInstagramMedia,
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("instagram_media_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("So'nggi postlar")
+                                    OutlinedButton(
+                                        onClick = onFetchInstagramMedia,
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("instagram_media_button")
+                                    ) {
+                                        Text("Postlar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            onFetchInstagramMedia()
+                                            showIgCommentsDialog = true
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("instagram_comments_button")
+                                    ) {
+                                        Text("Kommentlar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
-                                TextButton(
-                                    onClick = {
-                                        igToken = ""
-                                        igUserId = ""
-                                        onDisconnectInstagram()
-                                    },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("instagram_disconnect_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
                                 ) {
-                                    Text("Uzish", color = MaterialTheme.colorScheme.error)
+                                    TextButton(
+                                        onClick = {
+                                            igToken = ""
+                                            igUserId = ""
+                                            onDisconnectInstagram()
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("instagram_disconnect_button")
+                                    ) {
+                                        Text("Instagramni uzish", color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -986,7 +1017,7 @@ fun ConnectorsSheet(
                             OutlinedButton(
                                 onClick = {
                                     onSaveOpenCode(true, ocEndpoint, ocApiKey)
-                                    onTestOpenCode()
+                                    onTestOpenCode(ocEndpoint, ocApiKey)
                                 },
                                 enabled = ocEndpoint.isNotBlank(),
                                 shape = CircleShape,
@@ -1057,6 +1088,232 @@ fun ConnectorsSheet(
             onDismiss = { showAddMcpDialog = false }
         )
     }
+
+    if (showIgCommentsDialog) {
+        InstagramCommentsDialog(
+            mediaItems = instagramMediaItems,
+            selectedMediaId = selectedInstagramMediaId,
+            comments = instagramComments,
+            isBusy = isBusy,
+            onRefreshMedia = onFetchInstagramMedia,
+            onSelectMedia = onLoadInstagramComments,
+            onReplyComment = onReplyInstagramComment,
+            onDismiss = { showIgCommentsDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun InstagramCommentsDialog(
+    mediaItems: List<InstagramMediaItem>,
+    selectedMediaId: String,
+    comments: List<InstagramComment>,
+    isBusy: Boolean,
+    onRefreshMedia: () -> Unit,
+    onSelectMedia: (String) -> Unit,
+    onReplyComment: (commentId: String, message: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var replyingCommentId by remember { mutableStateOf<String?>(null) }
+    var replyDraft by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Instagram kommentlar",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.weight(1f)
+                )
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (mediaItems.isEmpty()) {
+                    Text(
+                        text = if (isBusy) "Postlar yuklanmoqda..." else "Postlar topilmadi. Token ruxsatlarini tekshirib qayta urinib ko'ring.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = onRefreshMedia,
+                        enabled = !isBusy,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Qayta yuklash")
+                    }
+                } else {
+                    Text(
+                        text = "Postni tanlang:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        mediaItems.forEach { item ->
+                            val selected = item.id == selectedMediaId
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    replyingCommentId = null
+                                    replyDraft = ""
+                                    onSelectMedia(item.id)
+                                },
+                                label = {
+                                    Text(
+                                        text = "${item.caption.take(18).ifBlank { item.mediaType }} (${item.commentsCount})",
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.testTag("ig_media_chip_${item.id}")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    if (selectedMediaId.isBlank()) {
+                        Text(
+                            text = "Kommentlarini ko'rish uchun yuqoridagi postlardan birini bosing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (comments.isEmpty()) {
+                        Text(
+                            text = if (isBusy) "Kommentlar yuklanmoqda..." else "Bu postda kommentlar topilmadi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        comments.forEach { comment ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "@${comment.username}",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = comment.timestamp,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = comment.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (replyingCommentId == comment.id) {
+                                        OutlinedTextField(
+                                            value = replyDraft,
+                                            onValueChange = { replyDraft = it },
+                                            label = { Text("Javob matni") },
+                                            minLines = 1,
+                                            maxLines = 3,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("ig_reply_input_${comment.id}")
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    val textToSend = replyDraft.trim()
+                                                    if (textToSend.isNotBlank()) {
+                                                        onReplyComment(comment.id, textToSend)
+                                                        replyingCommentId = null
+                                                        replyDraft = ""
+                                                    }
+                                                },
+                                                enabled = replyDraft.isNotBlank() && !isBusy,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("ig_reply_send_${comment.id}")
+                                            ) {
+                                                Text("Yuborish")
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    replyingCommentId = null
+                                                    replyDraft = ""
+                                                },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text("Bekor")
+                                            }
+                                        }
+                                    } else {
+                                        TextButton(
+                                            onClick = {
+                                                replyingCommentId = comment.id
+                                                replyDraft = "@${comment.username} "
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("ig_reply_toggle_${comment.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Send,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(6.dp))
+                                            Text("Javob yozish")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Yopish")
+            }
+        }
+    )
 }
 
 @Composable

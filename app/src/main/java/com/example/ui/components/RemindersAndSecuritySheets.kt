@@ -65,6 +65,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.accessibility.ScreenAgentBridge
+import com.example.accessibility.ScreenAgentOverlayController
 import com.example.data.ChatMessageEntity
 import com.example.data.ReminderEntity
 import java.text.SimpleDateFormat
@@ -440,9 +441,11 @@ fun ScreenAgentSheet(
     blockedKeywordsCount: Int,
     intervalMs: Long = 1000L,
     autoWatchEnabled: Boolean = false,
+    overlayEnabled: Boolean = false,
     triggerOnVoiceEnabled: Boolean = true,
     onIntervalChanged: (Long) -> Unit = {},
     onAutoWatchChanged: (Boolean) -> Unit = {},
+    onOverlayChanged: (Boolean) -> Unit = {},
     onTriggerOnVoiceChanged: (Boolean) -> Unit = {},
     onTryPrompt: (String) -> Unit,
     onOpenBlockedApps: () -> Unit,
@@ -452,11 +455,13 @@ fun ScreenAgentSheet(
     val lifecycleOwner = LocalLifecycleOwner.current
     val status by ScreenAgentBridge.status.collectAsStateWithLifecycle()
     var isEnabledInSettings by remember { mutableStateOf(ScreenAgentBridge.isServiceEnabled(context)) }
+    var canDrawOverlay by remember { mutableStateOf(ScreenAgentOverlayController.canDrawOverlays(context)) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isEnabledInSettings = ScreenAgentBridge.isServiceEnabled(context)
+                canDrawOverlay = ScreenAgentOverlayController.canDrawOverlays(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -658,6 +663,56 @@ fun ScreenAgentSheet(
                             onCheckedChange = onTriggerOnVoiceChanged,
                             modifier = Modifier.testTag("screen_agent_voice_trigger_switch")
                         )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tizim bo'ylab suzuvchi indikator",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = if (canDrawOverlay) {
+                                    "Boshqa ilovalar ustida kuzatuv belgisi ko'rinadi"
+                                } else {
+                                    "Avval \"Boshqa ilovalar ustidan ko'rsatish\" ruxsatini bering"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = overlayEnabled && canDrawOverlay,
+                            onCheckedChange = { checked ->
+                                if (checked && !canDrawOverlay) {
+                                    onOverlayChanged(true)
+                                    ScreenAgentOverlayController.openOverlayPermissionSettings(context)
+                                } else {
+                                    onOverlayChanged(checked)
+                                }
+                            },
+                            modifier = Modifier.testTag("screen_agent_overlay_switch")
+                        )
+                    }
+
+                    if (!canDrawOverlay) {
+                        OutlinedButton(
+                            onClick = { ScreenAgentOverlayController.openOverlayPermissionSettings(context) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("open_overlay_permission_button")
+                        ) {
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("Suzuvchi oyna ruxsatini ochish")
+                        }
                     }
                 }
             }

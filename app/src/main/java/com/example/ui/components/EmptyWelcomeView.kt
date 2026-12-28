@@ -42,13 +42,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.TravelExplore
@@ -81,8 +79,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ProjectEntity
-import com.example.ui.theme.SparkCyan
-import com.example.ui.theme.SparkTerracotta
 import com.example.ui.theme.SparkViolet
 import kotlinx.coroutines.delay
 
@@ -171,7 +167,6 @@ private val homeStarterPrompts = listOf(
 fun EmptyWelcomeView(
     activeProject: ProjectEntity?,
     onStarterClick: (String) -> Unit,
-    onOpenToolsClick: () -> Unit,
     onOpenProvidersClick: () -> Unit = {},
     accountDisplayName: String = "",
     activeModelLabel: String = "",

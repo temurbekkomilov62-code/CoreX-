@@ -20,10 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Power
 import androidx.compose.material.icons.rounded.Settings
@@ -54,8 +52,6 @@ fun AgentRoomScreen(
     isScreenAgentEnabled: Boolean = false,
     onOpenLiveVoice: () -> Unit,
     onOpenScreenAgent: () -> Unit = {},
-    onOpenMediaStudio: () -> Unit = {},
-    onOpenTools: () -> Unit,
     onOpenConnectors: () -> Unit,
     onOpenDeviceFiles: () -> Unit,
     onOpenReminders: () -> Unit,

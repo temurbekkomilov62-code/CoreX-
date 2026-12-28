@@ -162,7 +162,6 @@ import com.example.ui.components.RenameSessionDialog
 import com.example.ui.components.ScreenAgentSheet
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.TerminalScreen
-import com.example.ui.components.ToolsShowcaseSheet
 import com.example.ui.theme.CoreXBrandTokens
 import kotlinx.coroutines.launch
 import java.io.File
@@ -484,7 +483,6 @@ fun ChatScreen(
                 showMemorySheet = true
                 if (closeDrawerOnAction) scope.launch { drawerState.close() }
             },
-            onOpenTools = {},
             onOpenSettings = {
                 showSettingsSheet = true
                 if (closeDrawerOnAction) scope.launch { drawerState.close() }
@@ -533,7 +531,6 @@ fun ChatScreen(
                 onSelectMainTab = viewModel::selectMainTab,
                 onOpenScreenAgent = { showScreenAgentSheet = true },
                 onOpenMediaStudio = { showMediaStudioSheet = true },
-                onOpenTools = {},
                 onOpenProviders = { showProviderSheet = true },
                 onOpenConnectors = { showConnectorsSheet = true },
                 onOpenReminders = { showRemindersSheet = true },
@@ -804,9 +801,14 @@ fun ChatScreen(
             onSaveInstagram = viewModel::saveInstagramConfig,
             onVerifyInstagram = viewModel::verifyInstagramProfile,
             onFetchInstagramMedia = viewModel::fetchInstagramMedia,
+            instagramMediaItems = uiState.instagramMediaItems,
+            selectedInstagramMediaId = uiState.selectedInstagramMediaId,
+            instagramComments = uiState.instagramComments,
+            onLoadInstagramComments = viewModel::loadInstagramComments,
+            onReplyInstagramComment = viewModel::replyToInstagramComment,
             onDisconnectInstagram = viewModel::disconnectInstagram,
             onSaveOpenCode = viewModel::saveOpenCodeConfig,
-            onTestOpenCode = viewModel::testOpenCodeConnection,
+            onTestOpenCode = { endpoint, apiKey -> viewModel.testOpenCodeConnection(endpoint, apiKey) },
             onDisconnectOpenCode = viewModel::disconnectOpenCode,
             onOpenTerminal = {
                 showConnectorsSheet = false
@@ -833,9 +835,11 @@ fun ChatScreen(
             blockedKeywordsCount = uiState.settings.blockedAppKeywords.size,
             intervalMs = uiState.settings.screenAgentIntervalMs,
             autoWatchEnabled = uiState.settings.screenAgentAutoWatch,
+            overlayEnabled = uiState.settings.screenAgentOverlayEnabled,
             triggerOnVoiceEnabled = uiState.settings.screenAgentTriggerOnVoice,
             onIntervalChanged = viewModel::setScreenAgentIntervalMs,
             onAutoWatchChanged = viewModel::setScreenAgentAutoWatch,
+            onOverlayChanged = viewModel::setScreenAgentOverlayEnabled,
             onTriggerOnVoiceChanged = viewModel::setScreenAgentTriggerOnVoice,
             onTryPrompt = { prompt ->
                 viewModel.selectMainTab(MainTab.CHAT)
@@ -925,6 +929,7 @@ fun ChatScreen(
         TerminalScreen(
             openCodeEnabled = uiState.settings.openCodeEnabled,
             openCodeEndpoint = uiState.settings.openCodeEndpoint,
+            openCodeApiKey = uiState.settings.openCodeApiKey,
             onOpenConnectors = {
                 showTerminalScreen = false
                 showConnectorsSheet = true
@@ -969,7 +974,6 @@ private fun ChatScaffoldBody(
     onSelectMainTab: (MainTab) -> Unit,
     onOpenScreenAgent: () -> Unit,
     onOpenMediaStudio: () -> Unit,
-    onOpenTools: () -> Unit,
     onOpenProviders: () -> Unit,
     onOpenConnectors: () -> Unit,
     onOpenReminders: () -> Unit,
@@ -1176,8 +1180,6 @@ private fun ChatScaffoldBody(
                     isScreenAgentEnabled = isScreenAgentEnabled,
                     onOpenLiveVoice = onOpenLiveVoice,
                     onOpenScreenAgent = onOpenScreenAgent,
-                    onOpenMediaStudio = onOpenMediaStudio,
-                    onOpenTools = onOpenTools,
                     onOpenConnectors = onOpenConnectors,
                     onOpenDeviceFiles = onPickDocument,
                     onOpenReminders = onOpenReminders,
@@ -1199,7 +1201,6 @@ private fun ChatScaffoldBody(
                         EmptyWelcomeView(
                             activeProject = uiState.activeProject,
                             onStarterClick = onStarterClick,
-                            onOpenToolsClick = onOpenTools,
                             onOpenProvidersClick = onOpenProviders,
                             accountDisplayName = uiState.accountDisplayName,
                             activeModelLabel = uiState.settings.activeModelLabel(),
@@ -1324,6 +1325,7 @@ private fun ScreenAgentFloatingWatcherIndicator(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
+            .widthIn(max = 760.dp)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .testTag("floating_screen_watcher_indicator")
     ) {
@@ -1356,7 +1358,9 @@ private fun ScreenAgentFloatingWatcherIndicator(
             }
             TextButton(
                 onClick = onStopAutoWatch,
-                modifier = Modifier.heightIn(min = 36.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("stop_auto_watch_button")
             ) {
                 Text("To'xtatish", color = MaterialTheme.colorScheme.primary)
             }

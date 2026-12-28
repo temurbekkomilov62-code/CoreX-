@@ -162,6 +162,7 @@ data class UserSettings(
     val autoDetectedLabel: String = "",
     val screenAgentIntervalMs: Long = 1000L,
     val screenAgentAutoWatch: Boolean = false,
+    val screenAgentOverlayEnabled: Boolean = false,
     val screenAgentTriggerOnVoice: Boolean = true,
     val openCodeEnabled: Boolean = false,
     val openCodeEndpoint: String = "https://api.opencode.ai/v1",
@@ -259,6 +260,7 @@ class PreferencesRepository(private val context: Context) {
 
         val SCREEN_AGENT_INTERVAL_MS = longPreferencesKey("screen_agent_interval_ms")
         val SCREEN_AGENT_AUTO_WATCH = booleanPreferencesKey("screen_agent_auto_watch")
+        val SCREEN_AGENT_OVERLAY = booleanPreferencesKey("screen_agent_overlay_enabled")
         val SCREEN_AGENT_TRIGGER_VOICE = booleanPreferencesKey("screen_agent_trigger_voice")
         val OPENCODE_ENABLED = booleanPreferencesKey("opencode_enabled")
         val OPENCODE_ENDPOINT = stringPreferencesKey("opencode_endpoint")
@@ -330,6 +332,7 @@ class PreferencesRepository(private val context: Context) {
             autoDetectedLabel = prefs[Keys.AUTO_API_LABEL].orEmpty(),
             screenAgentIntervalMs = (prefs[Keys.SCREEN_AGENT_INTERVAL_MS] ?: 1000L).coerceIn(500L, 2000L),
             screenAgentAutoWatch = prefs[Keys.SCREEN_AGENT_AUTO_WATCH] ?: false,
+            screenAgentOverlayEnabled = prefs[Keys.SCREEN_AGENT_OVERLAY] ?: false,
             screenAgentTriggerOnVoice = prefs[Keys.SCREEN_AGENT_TRIGGER_VOICE] ?: true,
             openCodeEnabled = prefs[Keys.OPENCODE_ENABLED] ?: false,
             openCodeEndpoint = prefs[Keys.OPENCODE_ENDPOINT]?.takeIf { it.isNotBlank() } ?: "https://api.opencode.ai/v1",
@@ -638,6 +641,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setScreenAgentAutoWatch(enabled: Boolean) {
         context.dataStore.edit { it[Keys.SCREEN_AGENT_AUTO_WATCH] = enabled }
+    }
+
+    suspend fun setScreenAgentOverlayEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SCREEN_AGENT_OVERLAY] = enabled }
     }
 
     suspend fun setScreenAgentTriggerOnVoice(enabled: Boolean) {

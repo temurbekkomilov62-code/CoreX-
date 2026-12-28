@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.credentials.CredentialManager
 import com.example.AppContainer
 import com.example.accessibility.ScreenAgentBridge
+import com.example.accessibility.ScreenAgentOverlayController
 import com.example.ai.AiProvider
 import com.example.ai.AutoApiDetector
 import com.example.ai.ConnectionTestResult
@@ -18,6 +19,8 @@ import com.example.briefing.MorningBriefingManager
 import com.example.connectors.ConnectorActionResult
 import com.example.connectors.ConnectorClients
 import com.example.connectors.InstagramClient
+import com.example.connectors.InstagramComment
+import com.example.connectors.InstagramMediaItem
 import com.example.data.AccentStyle
 import com.example.data.AppLanguage
 import com.example.data.ArtifactEntity
@@ -56,6 +59,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -113,6 +117,9 @@ data class ChatUiState(
     val discoveredModels: List<String> = emptyList(),
     val isConnectorBusy: Boolean = false,
     val connectorActionResult: ConnectorActionResult? = null,
+    val instagramMediaItems: List<InstagramMediaItem> = emptyList(),
+    val selectedInstagramMediaId: String = "",
+    val instagramComments: List<InstagramComment> = emptyList(),
     val currentUserId: String = "",
     val accountDisplayName: String = "",
     val accountEmail: String = "",
@@ -155,6 +162,9 @@ private data class DraftState(
     val discoveredModels: List<String> = emptyList(),
     val isConnectorBusy: Boolean = false,
     val connectorActionResult: ConnectorActionResult? = null,
+    val instagramMediaItems: List<InstagramMediaItem> = emptyList(),
+    val selectedInstagramMediaId: String = "",
+    val instagramComments: List<InstagramComment> = emptyList(),
     val isCloudSyncing: Boolean = false,
     val cloudSyncStatusMessage: String? = null
 )
@@ -172,6 +182,12 @@ class ChatViewModel(
 
     private val draft = MutableStateFlow(DraftState())
     private var activeGenerationJob: Job? = null
+    private val openCodeHttpClient: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
 
     private val cloudSessionsState: StateFlow<CloudStreamState<List<CloudSession>>> =
         cloudSyncRepository.observeSessions(currentUserId)
@@ -317,6 +333,9 @@ class ChatViewModel(
             discoveredModels = d.discoveredModels,
             isConnectorBusy = d.isConnectorBusy,
             connectorActionResult = d.connectorActionResult,
+            instagramMediaItems = d.instagramMediaItems,
+            selectedInstagramMediaId = d.selectedInstagramMediaId,
+            instagramComments = d.instagramComments,
             currentUserId = currentUserId,
             accountDisplayName = firebaseUser?.displayName ?: "CoreX User",
             accountEmail = firebaseUser?.email.orEmpty(),
@@ -338,9 +357,45 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
-            preferences.settings.collect { latest ->
-                ScreenAgentBridge.updateBlockedKeywords(latest.blockedAppKeywords)
+            preferences.settings
+                .map { Triple(it.blockedAppKeywords, it.screenAgentAutoWatch, it.screenAgentIntervalMs) }
+                .distinctUntilChanged()
+                .collect { (keywords, autoWatch, intervalMs) ->
+                    ScreenAgentBridge.updateBlockedKeywords(keywords)
+                    val safeInterval = intervalMs.coerceIn(500L, 2000L)
+                    val currentStatus = ScreenAgentBridge.status.value
+                    if (autoWatch) {
+                        if (!currentStatus.isWatching || currentStatus.watchIntervalMs != safeInterval) {
+                            ScreenAgentBridge.startAutoWatch(viewModelScope, safeInterval)
+                        }
+                    } else if (currentStatus.isWatching) {
+                        ScreenAgentBridge.stopAutoWatch()
+                    }
+                }
+        }
+        viewModelScope.launch {
+            combine(
+                preferences.settings
+                    .map { Triple(it.screenAgentAutoWatch, it.screenAgentOverlayEnabled, it.screenAgentIntervalMs) }
+                    .distinctUntilChanged(),
+                ScreenAgentBridge.status
+            ) { cfg, st ->
+                val (autoWatch, overlayEnabled, intervalMs) = cfg
+                Triple(autoWatch && overlayEnabled && st.isWatching, intervalMs, st.watchTickCount)
             }
+                .distinctUntilChanged()
+                .collect { (shouldShow, intervalMs, tickCount) ->
+                    if (shouldShow && ScreenAgentOverlayController.canDrawOverlays(appContext)) {
+                        ScreenAgentOverlayController.showOrUpdate(
+                            context = appContext,
+                            intervalMs = intervalMs,
+                            tickCount = tickCount,
+                            onStopRequested = { setScreenAgentAutoWatch(false) }
+                        )
+                    } else {
+                        ScreenAgentOverlayController.hide()
+                    }
+                }
         }
         viewModelScope.launch {
             repository.ensureBuiltInProjects()
@@ -1118,7 +1173,40 @@ class ChatViewModel(
     fun fetchInstagramMedia() {
         val s = uiState.value.settings
         runConnectorAction {
-            InstagramClient.listRecentMedia(s.instagramAccessToken, s.instagramUserId, limit = 8)
+            val (res, items) = InstagramClient.fetchRecentMediaItems(s.instagramAccessToken, s.instagramUserId, limit = 10)
+            if (items.isNotEmpty()) {
+                draft.value = draft.value.copy(instagramMediaItems = items)
+            }
+            val lines = items.map { m ->
+                "[${m.mediaType} · ${m.timestamp} ♥${m.likeCount} 💬${m.commentsCount}] (ID:${m.id}) ${m.caption.ifBlank { "(izohsiz)" }}"
+            }
+            res.copy(
+                details = if (lines.isNotEmpty()) lines.joinToString("\n") { "• $it" } else res.details,
+                items = lines
+            )
+        }
+    }
+
+    fun loadInstagramComments(mediaId: String) {
+        val s = uiState.value.settings
+        draft.value = draft.value.copy(selectedInstagramMediaId = mediaId, instagramComments = emptyList())
+        runConnectorAction {
+            val (res, comments) = InstagramClient.listMediaComments(s.instagramAccessToken, mediaId, limit = 25)
+            draft.value = draft.value.copy(
+                selectedInstagramMediaId = mediaId,
+                instagramComments = comments
+            )
+            res
+        }
+    }
+
+    fun replyToInstagramComment(commentId: String, message: String) {
+        val s = uiState.value.settings
+        val cleanMsg = message.trim()
+        if (cleanMsg.isBlank()) return
+        runConnectorAction {
+            val res = InstagramClient.replyToComment(s.instagramAccessToken, commentId, cleanMsg)
+            res
         }
     }
 
@@ -1126,6 +1214,9 @@ class ChatViewModel(
         viewModelScope.launch {
             preferences.disconnectInstagram()
             draft.value = draft.value.copy(
+                instagramMediaItems = emptyList(),
+                selectedInstagramMediaId = "",
+                instagramComments = emptyList(),
                 connectorActionResult = ConnectorActionResult(true, "Instagram akkaunt uzildi")
             )
         }
@@ -1141,9 +1232,15 @@ class ChatViewModel(
         }
     }
 
-    fun testOpenCodeConnection() {
+    fun testOpenCodeConnection(endpointOverride: String? = null, apiKeyOverride: String? = null) {
         val s = uiState.value.settings
-        val base = s.openCodeEndpoint.trim().trimEnd('/')
+        val rawEndpoint = endpointOverride ?: s.openCodeEndpoint
+        val rawApiKey = (apiKeyOverride ?: s.openCodeApiKey).trim()
+        val base = rawEndpoint.trim()
+            .trimEnd('/')
+            .removeSuffix("/chat/completions")
+            .removeSuffix("/messages")
+            .removeSuffix("/models")
         if (!base.startsWith("http://", ignoreCase = true) && !base.startsWith("https://", ignoreCase = true)) {
             draft.value = draft.value.copy(
                 connectorActionResult = ConnectorActionResult(
@@ -1156,17 +1253,13 @@ class ChatViewModel(
         }
         runConnectorAction {
             withContext(Dispatchers.IO) {
-                val targetUrl = if (base.endsWith("/models")) base else "$base/models"
-                val client = okhttp3.OkHttpClient.Builder()
-                    .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
+                val targetUrl = "$base/models"
                 val reqBuilder = okhttp3.Request.Builder().url(targetUrl).get()
-                if (s.openCodeApiKey.isNotBlank()) {
-                    reqBuilder.header("Authorization", "Bearer ${s.openCodeApiKey.trim()}")
+                if (rawApiKey.isNotBlank()) {
+                    reqBuilder.header("Authorization", "Bearer $rawApiKey")
                 }
                 val start = System.currentTimeMillis()
-                client.newCall(reqBuilder.build()).execute().use { resp ->
+                openCodeHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
                     val ms = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                     if (resp.isSuccessful) {
                         ConnectorActionResult(
@@ -1213,6 +1306,16 @@ class ChatViewModel(
                 ScreenAgentBridge.startAutoWatch(viewModelScope, uiState.value.settings.screenAgentIntervalMs)
             } else {
                 ScreenAgentBridge.stopAutoWatch()
+                ScreenAgentOverlayController.hide()
+            }
+        }
+    }
+
+    fun setScreenAgentOverlayEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setScreenAgentOverlayEnabled(enabled)
+            if (!enabled) {
+                ScreenAgentOverlayController.hide()
             }
         }
     }
@@ -1908,6 +2011,7 @@ class ChatViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        ScreenAgentOverlayController.hide()
         ScreenAgentBridge.stopAutoWatch()
         voiceController.release()
     }

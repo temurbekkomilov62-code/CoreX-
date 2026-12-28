@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -92,7 +91,6 @@ fun DrawerSidebarContent(
     onOpenScreenAgent: () -> Unit = {},
     onOpenConnectors: () -> Unit = {},
     onOpenMemory: () -> Unit,
-    onOpenTools: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProviders: () -> Unit = {},
     onOpenReminders: () -> Unit = {},

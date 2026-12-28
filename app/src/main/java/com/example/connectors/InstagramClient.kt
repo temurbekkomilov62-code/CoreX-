@@ -17,6 +17,22 @@ data class InstagramProfile(
     val mediaCount: Int
 )
 
+data class InstagramMediaItem(
+    val id: String,
+    val mediaType: String,
+    val caption: String,
+    val timestamp: String,
+    val likeCount: Int,
+    val commentsCount: Int
+)
+
+data class InstagramComment(
+    val id: String,
+    val username: String,
+    val text: String,
+    val timestamp: String
+)
+
 /**
  * Real Instagram Graph API client (supports Instagram Login Graph API & Meta Business Graph API).
  * All image URLs published via API are SSRF-validated to public https:// addresses.
@@ -167,6 +183,121 @@ object InstagramClient {
             }
         }
         ConnectorActionResult(false, "Instagram postlar olinmadi", lastError)
+    }
+
+    suspend fun fetchRecentMediaItems(
+        accessToken: String,
+        userId: String = "",
+        limit: Int = 10
+    ): Pair<ConnectorActionResult, List<InstagramMediaItem>> = withContext(Dispatchers.IO) {
+        val cleanToken = accessToken.trim()
+        if (cleanToken.isBlank()) {
+            return@withContext ConnectorActionResult(false, "Instagram hisobi ulanmagan") to emptyList()
+        }
+        val targetId = userId.trim().ifBlank { "me" }
+        val safeLimit = limit.coerceIn(1, 20)
+        val encoded = URLEncoder.encode(cleanToken, "UTF-8")
+        val endpoints = listOf(
+            "https://graph.instagram.com/$targetId/media?fields=id,caption,media_type,timestamp,like_count,comments_count&limit=$safeLimit&access_token=$encoded",
+            "https://graph.facebook.com/v21.0/$targetId/media?fields=id,caption,media_type,timestamp,like_count,comments_count&limit=$safeLimit&access_token=$encoded"
+        )
+        var lastError = ""
+        for (url in endpoints) {
+            try {
+                val req = Request.Builder().url(url).get().build()
+                http.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        lastError = extractError(raw)
+                        return@use
+                    }
+                    val arr = JSONObject(raw).optJSONArray("data") ?: JSONArray()
+                    val list = buildList {
+                        for (i in 0 until arr.length()) {
+                            val m = arr.getJSONObject(i)
+                            val id = m.optString("id")
+                            if (id.isBlank()) continue
+                            add(
+                                InstagramMediaItem(
+                                    id = id,
+                                    mediaType = m.optString("media_type", "MEDIA"),
+                                    caption = m.optString("caption").replace("\n", " ").take(90),
+                                    timestamp = m.optString("timestamp").take(10),
+                                    likeCount = m.optInt("like_count", 0),
+                                    commentsCount = m.optInt("comments_count", 0)
+                                )
+                            )
+                        }
+                    }
+                    return@withContext ConnectorActionResult(
+                        success = true,
+                        summary = "${list.size} ta post yuklandi",
+                        details = "Kommentlarni ko'rish uchun postni tanlang"
+                    ) to list
+                }
+            } catch (e: Exception) {
+                lastError = e.localizedMessage.orEmpty()
+            }
+        }
+        ConnectorActionResult(false, "Instagram postlar yuklanmadi", lastError) to emptyList()
+    }
+
+    suspend fun listMediaComments(
+        accessToken: String,
+        mediaId: String,
+        limit: Int = 25
+    ): Pair<ConnectorActionResult, List<InstagramComment>> = withContext(Dispatchers.IO) {
+        val cleanToken = accessToken.trim()
+        val cleanId = mediaId.trim()
+        if (cleanToken.isBlank() || cleanId.isBlank()) {
+            return@withContext ConnectorActionResult(false, "Token yoki Media ID kiritilmagan") to emptyList()
+        }
+        if (!cleanId.all { it.isDigit() || it == '_' }) {
+            return@withContext ConnectorActionResult(false, "Media ID noto'g'ri formatda") to emptyList()
+        }
+        val safeLimit = limit.coerceIn(1, 50)
+        val encoded = URLEncoder.encode(cleanToken, "UTF-8")
+        val endpoints = listOf(
+            "https://graph.instagram.com/$cleanId/comments?fields=id,text,username,timestamp&limit=$safeLimit&access_token=$encoded",
+            "https://graph.facebook.com/v21.0/$cleanId/comments?fields=id,text,username,timestamp&limit=$safeLimit&access_token=$encoded"
+        )
+        var lastError = ""
+        for (url in endpoints) {
+            try {
+                val req = Request.Builder().url(url).get().build()
+                http.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        lastError = extractError(raw)
+                        return@use
+                    }
+                    val arr = JSONObject(raw).optJSONArray("data") ?: JSONArray()
+                    val comments = buildList {
+                        for (i in 0 until arr.length()) {
+                            val c = arr.getJSONObject(i)
+                            val id = c.optString("id")
+                            if (id.isBlank()) continue
+                            add(
+                                InstagramComment(
+                                    id = id,
+                                    username = c.optString("username").ifBlank { "foydalanuvchi" },
+                                    text = c.optString("text"),
+                                    timestamp = c.optString("timestamp").take(16).replace("T", " ")
+                                )
+                            )
+                        }
+                    }
+                    return@withContext ConnectorActionResult(
+                        success = true,
+                        summary = "${comments.size} ta komment topildi",
+                        details = if (comments.isEmpty()) "Bu postda hozircha komment yo'q" else "Javob yozish uchun kommentni tanlang"
+                    ) to comments
+                }
+            } catch (e: Exception) {
+                lastError = e.localizedMessage.orEmpty()
+            }
+        }
+        ConnectorActionResult(false, "Kommentlar olinmadi", lastError) to emptyList()
     }
 
     suspend fun getMediaInsights(

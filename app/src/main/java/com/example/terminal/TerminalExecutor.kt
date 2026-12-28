@@ -17,7 +17,8 @@ data class TerminalResult(
     val exitCode: Int,
     val output: String,
     val errorOutput: String,
-    val durationMs: Long
+    val durationMs: Long,
+    val isOpenCode: Boolean = false
 )
 
 object TerminalExecutor {

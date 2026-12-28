@@ -125,7 +125,10 @@ object AutoApiDetector {
         hintBaseUrl: String = ""
     ): AutoDetectedApi = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
-        val cleanHint = hintBaseUrl.trim().trimEnd('/').removeSuffix("/chat/completions")
+        val cleanHint = hintBaseUrl.trim()
+            .trimEnd('/')
+            .removeSuffix("/chat/completions")
+            .removeSuffix("/messages")
 
         // 1. If user provided a custom HTTPS hint URL, probe it first after SSRF check
         if (cleanHint.isNotBlank() && cleanHint.startsWith("https://", ignoreCase = true)) {
