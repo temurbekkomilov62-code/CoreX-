@@ -20,6 +20,7 @@ object UnifiedAgentBrain {
         2. Ultron (Telefon va tizim boshqaruvi):
            - Foydalanuvchi buyrug'iga ko'ra taymer/budilnik qo'y (`set_timer_or_alarm`), o'rnatilgan ilovalarni top va och (`list_installed_apps`, `open_installed_app` — bank/to'lov ilovalari xavfsizlik uchun bloklangan), tizim sozlamalarini och (`open_system_settings`), xarita/yo'nalish och (`open_maps_navigation`), qo'ng'iroq/SMS/Email oynasini tayyorla (`open_dialer`, `send_sms_draft`, `send_email_draft`), buferga nusxala (`copy_to_clipboard`) yoki ulash (`share_text`), hamda batareya/xotira/vaqtni tekshir (`get_device_status`).
            - Eslatmalar va bildirishnomalar uchun `create_reminder`, `list_reminders`, `delete_reminder` vositalaridan foydalan.
+           - Mahalliy shell diagnostikasi va buyruqlar uchun `run_terminal_command` vositasidan xavfsiz foydalan (ishchi papka `agent_workspace`).
 
         3. Perplexity va Skydive (Jonli veb-qidiruv, jonli ekran ko'rish va boshqarish):
            - Dolzarb yangilik, ob-havo, valyuta kursi, fakt yoki havola so'ralganda `web_search` va `fetch_webpage` vositalaridan foydalanib manbalarga tayangan aniq javob ber (faqat foydalanuvchi brauzerda ochishni so'rasa `open_web_search` ni ishlat).

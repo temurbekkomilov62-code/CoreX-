@@ -26,6 +26,7 @@ import com.example.data.ChatRepository
 import com.example.data.PreferencesRepository
 import com.example.mcp.McpClient
 import com.example.media.KeylessMediaGenerators
+import com.example.terminal.TerminalExecutor
 import org.json.JSONArray
 import org.json.JSONObject
 import com.google.firebase.Firebase
@@ -631,6 +632,13 @@ class UltronToolExecutor(
                 "generateAiVisuals" to Schema.boolean(description = "True to attempt generating an AI background artwork when no photo is attached")
             ),
             optionalParameters = listOf("orientation", "generateAiVisuals")
+        ),
+        FunctionDeclaration(
+            name = "run_terminal_command",
+            description = "Executes a local shell command on the Android device terminal (e.g. uname -a, top -n 1, pm list packages, df) and returns stdout/stderr.",
+            parameters = mapOf(
+                "command" to Schema.string(description = "Shell command to execute")
+            )
         )
     )
 
@@ -1176,6 +1184,20 @@ class UltronToolExecutor(
                         put("durationSec", res.durationSec)
                         put("sceneCount", res.sceneCount)
                         put("resolution", "${res.width}x${res.height}")
+                    }
+                }
+                "run_terminal_command" -> {
+                    val cmd = argString(call, "command").orEmpty()
+                    val workDir = java.io.File(context.filesDir, "agent_workspace").apply { mkdirs() }
+                    val terminalRes = TerminalExecutor.executeCommand(cmd, workingDir = workDir)
+                    success = terminalRes.exitCode == 0
+                    summary = "Terminal: $cmd (exit ${terminalRes.exitCode})"
+                    buildJsonObject {
+                        put("command", terminalRes.command)
+                        put("exitCode", terminalRes.exitCode)
+                        put("output", terminalRes.output)
+                        put("errorOutput", terminalRes.errorOutput)
+                        put("durationMs", terminalRes.durationMs)
                     }
                 }
                 "screen_long_press" -> {

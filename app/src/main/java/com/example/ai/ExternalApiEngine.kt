@@ -58,7 +58,8 @@ class ExternalApiEngine(
             )
         }
         val effectiveProto = when {
-            provider == AiProvider.AUTO_API -> protocolOverride.uppercase().ifBlank { "OPENAI" }
+            provider == AiProvider.AUTO_API || provider == AiProvider.CUSTOM_OPENAI ->
+                protocolOverride.uppercase().ifBlank { "OPENAI" }
             provider == AiProvider.ANTHROPIC -> "ANTHROPIC"
             provider == AiProvider.GEMINI_KEY -> "GEMINI"
             else -> "OPENAI"
@@ -66,11 +67,16 @@ class ExternalApiEngine(
         val effectiveBase = (if (provider.supportsCustomBaseUrl) baseUrl else provider.defaultBaseUrl)
             .trimEnd('/')
             .removeSuffix("/chat/completions")
-        if (provider == AiProvider.AUTO_API && effectiveBase.isBlank()) {
+            .removeSuffix("/messages")
+        if (effectiveBase.isBlank() && (provider == AiProvider.AUTO_API || provider == AiProvider.CUSTOM_OPENAI)) {
             return@withContext ConnectionTestResult(
                 success = false,
                 latencyMs = 0L,
-                message = "Avto API URL hali topilmagan. 'URL va modellarni avto-topish' tugmasini bosing."
+                message = if (provider == AiProvider.AUTO_API) {
+                    "Avto API URL hali topilmagan. 'URL va modellarni avto-topish' tugmasini bosing."
+                } else {
+                    "Qo'lda API Base URL kiritilmagan."
+                }
             )
         }
         val start = System.currentTimeMillis()
@@ -164,11 +170,21 @@ class ExternalApiEngine(
         val effectiveProto = when {
             provider == AiProvider.GEMINI_KEY -> "GEMINI"
             protocolOverride.equals("GEMINI", ignoreCase = true) -> "GEMINI"
+            protocolOverride.equals("ANTHROPIC", ignoreCase = true) -> "ANTHROPIC"
             else -> "OPENAI"
         }
 
+        if (effectiveProto == "ANTHROPIC") {
+            return@withContext AiProvider.ANTHROPIC.presetModels
+        }
+
+        val cleanBase = (if (provider.supportsCustomBaseUrl && baseUrl.isNotBlank()) baseUrl else provider.defaultBaseUrl)
+            .trimEnd('/')
+            .removeSuffix("/chat/completions")
+            .removeSuffix("/messages")
+
         if (effectiveProto == "GEMINI") {
-            val url = "${provider.defaultBaseUrl}/models?key=$apiKey"
+            val url = "$cleanBase/models?key=$apiKey"
             val req = Request.Builder().url(url).get().build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
@@ -183,9 +199,6 @@ class ExternalApiEngine(
             }
         }
 
-        val cleanBase = (if (provider.supportsCustomBaseUrl) baseUrl else provider.defaultBaseUrl)
-            .trimEnd('/')
-            .removeSuffix("/chat/completions")
         val reqBuilder = Request.Builder().url("$cleanBase/models").get()
         if (apiKey.isNotBlank()) {
             reqBuilder.header("Authorization", "Bearer $apiKey")
@@ -233,6 +246,7 @@ class ExternalApiEngine(
             provider == AiProvider.AUTO_API -> protocolOverride.uppercase().ifBlank {
                 AutoApiDetector.detectByPrefix(apiKey)?.protocol ?: "OPENAI"
             }
+            provider == AiProvider.CUSTOM_OPENAI -> protocolOverride.uppercase().ifBlank { "OPENAI" }
             provider == AiProvider.ANTHROPIC -> "ANTHROPIC"
             provider == AiProvider.GEMINI_KEY -> "GEMINI"
             else -> "OPENAI"
@@ -243,7 +257,7 @@ class ExternalApiEngine(
             }
             provider.supportsCustomBaseUrl -> baseUrl
             else -> provider.defaultBaseUrl
-        }
+        }.trimEnd('/').removeSuffix("/chat/completions").removeSuffix("/messages")
 
         val result = when (effectiveProto) {
             "ANTHROPIC" -> runAnthropicTurn(
@@ -1327,6 +1341,14 @@ class ExternalApiEngine(
                         "generateAiVisuals" to bool("Try generating an AI backdrop when no photo is attached")
                     ),
                     listOf("title", "scenes")
+                )
+            ),
+            JsonToolSpec(
+                "run_terminal_command",
+                "Executes a local shell command on the Android device terminal (e.g. uname -a, top -n 1, pm list packages, df).",
+                objSchema(
+                    mapOf("command" to str("Shell command to run")),
+                    listOf("command")
                 )
             )
         )

@@ -78,6 +78,7 @@ fun AiProviderSheet(
     onTestConnection: () -> Unit = {},
     onDiscoverModels: () -> Unit = {},
     onDetectAutoApi: (apiKey: String, hintUrl: String) -> Unit = { _, _ -> },
+    onSaveManualApi: (baseUrl: String, protocol: String, model: String, apiKey: String) -> Unit = { _, _, _, _ -> },
     onDismiss: () -> Unit
 ) {
     val activeProvider = settings.selectedProvider
@@ -92,6 +93,9 @@ fun AiProviderSheet(
         mutableStateOf(
             if (activeProvider == AiProvider.AUTO_API) settings.autoDetectedBaseUrl else settings.customBaseUrl
         )
+    }
+    var manualProtocolInput by remember(activeProvider.id, settings.customProtocol) {
+        mutableStateOf(settings.customProtocol.uppercase().ifBlank { "OPENAI" })
     }
     var savedFeedback by remember(activeProvider.id) { mutableStateOf<String?>(null) }
 
@@ -159,12 +163,15 @@ fun AiProviderSheet(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Text(
-                            text = if (activeProvider == AiProvider.AUTO_API && settings.autoDetectedBaseUrl.isNotBlank()) {
-                                "${settings.autoDetectedLabel.ifBlank { "Avto API" }} • ${settings.autoDetectedProtocol.ifBlank { "OPENAI" }} • ${settings.selectedModel}"
-                            } else if (activeProvider == AiProvider.COREX_KEYLESS) {
-                                "Firebase orqali boshqariladi"
-                            } else {
-                                "Model: ${settings.selectedModel}"
+                            text = when {
+                                activeProvider == AiProvider.AUTO_API && settings.autoDetectedBaseUrl.isNotBlank() ->
+                                    "${settings.autoDetectedLabel.ifBlank { "Avto API" }} • ${settings.autoDetectedProtocol.ifBlank { "OPENAI" }} • ${settings.selectedModel}"
+                                activeProvider == AiProvider.CUSTOM_OPENAI ->
+                                    "${settings.customProtocol.ifBlank { "OPENAI" }} • ${settings.selectedModel} • ${settings.customBaseUrl}"
+                                activeProvider == AiProvider.COREX_KEYLESS ->
+                                    "Firebase orqali boshqariladi"
+                                else ->
+                                    "Model: ${settings.selectedModel}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -201,7 +208,7 @@ fun AiProviderSheet(
                         !provider.requiresApiKey && !provider.supportsCustomBaseUrl -> provider.defaultModel
                         provider == AiProvider.AUTO_API && hasSavedKey && settings.autoDetectedProtocol.isNotBlank() -> settings.autoDetectedProtocol
                         provider == AiProvider.AUTO_API -> "Avto URL"
-                        provider.supportsCustomBaseUrl -> "URL / Lokal"
+                        provider == AiProvider.CUSTOM_OPENAI -> settings.customProtocol.ifBlank { "Qo'lda" }
                         hasSavedKey -> "Kalit saqlangan"
                         else -> "API kalit kerak"
                     }
@@ -384,7 +391,7 @@ fun AiProviderSheet(
                 }
             }
 
-            if (activeProvider != AiProvider.COREX_KEYLESS) {
+            if (activeProvider != AiProvider.COREX_KEYLESS && activeProvider != AiProvider.CUSTOM_OPENAI) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -414,29 +421,128 @@ fun AiProviderSheet(
                 }
             }
 
-            if (activeProvider.supportsCustomBaseUrl && activeProvider != AiProvider.AUTO_API) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = baseUrlInput,
-                        onValueChange = { baseUrlInput = it },
-                        label = { Text("API Base URL (OpenAI-mos)") },
-                        placeholder = { Text("https://api.example.com/v1") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("custom_base_url_input")
-                    )
-                    Button(
-                        onClick = {
-                            onSaveCustomBaseUrl(baseUrlInput)
-                            savedFeedback = "Server manzili saqlandi"
-                        },
-                        enabled = baseUrlInput.isNotBlank(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("save_base_url_button")
+            if (activeProvider == AiProvider.CUSTOM_OPENAI) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Base URL ni saqlash")
+                        Text(
+                            text = "Qo'lda API ulash — protokol, URL, model va kalit",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Text(
+                            text = "Protokolni tanlang:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("OPENAI", "ANTHROPIC", "GEMINI").forEach { proto ->
+                                FilterChip(
+                                    selected = manualProtocolInput == proto,
+                                    onClick = {
+                                        manualProtocolInput = proto
+                                        if (baseUrlInput.isBlank() ||
+                                            baseUrlInput == "https://api.openai.com/v1" ||
+                                            baseUrlInput == "https://api.anthropic.com/v1" ||
+                                            baseUrlInput == "https://generativelanguage.googleapis.com/v1beta"
+                                        ) {
+                                            baseUrlInput = when (proto) {
+                                                "ANTHROPIC" -> "https://api.anthropic.com/v1"
+                                                "GEMINI" -> "https://generativelanguage.googleapis.com/v1beta"
+                                                else -> "https://api.openai.com/v1"
+                                            }
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            when (proto) {
+                                                "OPENAI" -> "OpenAI-mos"
+                                                "ANTHROPIC" -> "Anthropic"
+                                                else -> "Gemini REST"
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("manual_proto_chip_$proto")
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = baseUrlInput,
+                            onValueChange = { baseUrlInput = it },
+                            label = { Text("API Base URL") },
+                            placeholder = {
+                                Text(
+                                    when (manualProtocolInput) {
+                                        "ANTHROPIC" -> "https://api.anthropic.com/v1"
+                                        "GEMINI" -> "https://generativelanguage.googleapis.com/v1beta"
+                                        else -> "https://api.openai.com/v1"
+                                    }
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("custom_base_url_input")
+                        )
+                        OutlinedTextField(
+                            value = customModelInput,
+                            onValueChange = { customModelInput = it },
+                            label = { Text("Model nomi (masalan: gpt-4o-mini, llama3.2)") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("manual_model_input")
+                        )
+                        OutlinedTextField(
+                            value = apiKeyInput,
+                            onValueChange = { apiKeyInput = it },
+                            label = { Text("API kalit (lokal server uchun ixtiyoriy)") },
+                            placeholder = { Text("sk-... yoki bo'sh qoldiring") },
+                            singleLine = true,
+                            visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showApiKey = !showApiKey }) {
+                                    Icon(
+                                        imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showApiKey) "Kalitni yashirish" else "Kalitni ko'rsatish"
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("manual_api_key_input")
+                        )
+                        Button(
+                            onClick = {
+                                savedFeedback = null
+                                onSaveManualApi(baseUrlInput, manualProtocolInput, customModelInput, apiKeyInput)
+                            },
+                            enabled = baseUrlInput.isNotBlank() && customModelInput.isNotBlank() && !isTestingConnection,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("save_manual_api_button")
+                        ) {
+                            if (isTestingConnection) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Ulanmoqda...")
+                            } else {
+                                Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Saqlash va ulash")
+                            }
+                        }
                     }
                 }
             }
@@ -497,7 +603,7 @@ fun AiProviderSheet(
                 }
             }
 
-            if (activeProvider != AiProvider.COREX_KEYLESS) {
+            if (activeProvider != AiProvider.COREX_KEYLESS && activeProvider != AiProvider.CUSTOM_OPENAI) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = apiKeyInput,
@@ -548,7 +654,9 @@ fun AiProviderSheet(
                         }
                     }
                 }
+            }
 
+            if (activeProvider != AiProvider.COREX_KEYLESS) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Row(

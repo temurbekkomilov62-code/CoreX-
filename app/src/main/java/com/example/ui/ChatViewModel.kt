@@ -1131,6 +1131,71 @@ class ChatViewModel(
         }
     }
 
+    fun saveOpenCodeConfig(enabled: Boolean, endpoint: String, apiKey: String) {
+        viewModelScope.launch {
+            val cleanUrl = endpoint.trim().ifBlank { "https://api.opencode.ai/v1" }
+            preferences.saveOpenCodeConfig(enabled, cleanUrl, apiKey.trim())
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(true, "OpenCode sozlamalari saqlandi", cleanUrl)
+            )
+        }
+    }
+
+    fun testOpenCodeConnection() {
+        val s = uiState.value.settings
+        val base = s.openCodeEndpoint.trim().trimEnd('/')
+        if (!base.startsWith("http://", ignoreCase = true) && !base.startsWith("https://", ignoreCase = true)) {
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(
+                    false,
+                    "OpenCode URL xato",
+                    "URL http:// yoki https:// bilan boshlanishi kerak."
+                )
+            )
+            return
+        }
+        runConnectorAction {
+            withContext(Dispatchers.IO) {
+                val targetUrl = if (base.endsWith("/models")) base else "$base/models"
+                val client = okhttp3.OkHttpClient.Builder()
+                    .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                val reqBuilder = okhttp3.Request.Builder().url(targetUrl).get()
+                if (s.openCodeApiKey.isNotBlank()) {
+                    reqBuilder.header("Authorization", "Bearer ${s.openCodeApiKey.trim()}")
+                }
+                val start = System.currentTimeMillis()
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    val ms = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+                    if (resp.isSuccessful) {
+                        ConnectorActionResult(
+                            success = true,
+                            summary = "OpenCode ulandi ($ms ms)",
+                            details = "HTTP ${resp.code} • $targetUrl"
+                        )
+                    } else {
+                        ConnectorActionResult(
+                            success = false,
+                            summary = "OpenCode javob kodi: HTTP ${resp.code}",
+                            details = resp.message.ifBlank { targetUrl }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun disconnectOpenCode() {
+        viewModelScope.launch {
+            val current = uiState.value.settings
+            preferences.saveOpenCodeConfig(false, current.openCodeEndpoint, "")
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(true, "OpenCode uzildi")
+            )
+        }
+    }
+
     fun setScreenAgentIntervalMs(intervalMs: Long) {
         val safe = intervalMs.coerceIn(500L, 2000L)
         viewModelScope.launch {
@@ -1319,6 +1384,66 @@ class ChatViewModel(
 
     fun saveCustomBaseUrl(baseUrl: String) {
         viewModelScope.launch { preferences.setCustomBaseUrl(baseUrl) }
+    }
+
+    fun saveAndTestManualApi(
+        baseUrl: String,
+        protocol: String,
+        model: String,
+        apiKey: String
+    ) {
+        val cleanUrl = baseUrl.trim()
+        val cleanProto = protocol.trim().uppercase().ifBlank { "OPENAI" }
+        val cleanModel = model.trim()
+        val cleanKey = apiKey.trim()
+
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            draft.value = draft.value.copy(
+                connectionTestResult = ConnectionTestResult(
+                    false,
+                    0L,
+                    "Base URL http:// yoki https:// bilan boshlanishi kerak."
+                )
+            )
+            return
+        }
+        if (cleanModel.isBlank()) {
+            draft.value = draft.value.copy(
+                connectionTestResult = ConnectionTestResult(
+                    false,
+                    0L,
+                    "Model nomini kiriting (masalan: gpt-4o-mini, claude-sonnet-4-20250514)."
+                )
+            )
+            return
+        }
+        if (draft.value.isTestingConnection) return
+
+        draft.value = draft.value.copy(isTestingConnection = true, connectionTestResult = null)
+        viewModelScope.launch {
+            preferences.saveManualApiConfig(
+                baseUrl = cleanUrl,
+                protocol = cleanProto,
+                model = cleanModel,
+                apiKey = cleanKey
+            )
+            val snapshot = preferences.currentSettingsSnapshot().copy(
+                selectedProvider = AiProvider.CUSTOM_OPENAI,
+                customBaseUrl = cleanUrl,
+                customProtocol = cleanProto,
+                selectedModel = cleanModel,
+                apiKeysByProvider = uiState.value.settings.apiKeysByProvider + (AiProvider.CUSTOM_OPENAI.id to cleanKey)
+            )
+            val res = try {
+                agentEngine.testConnection(snapshot)
+            } catch (e: Exception) {
+                ConnectionTestResult(false, 0L, e.localizedMessage ?: "Ulanish xatosi")
+            }
+            draft.value = draft.value.copy(
+                isTestingConnection = false,
+                connectionTestResult = res
+            )
+        }
     }
 
     fun setFallbackToKeyless(enabled: Boolean) {

@@ -161,7 +161,11 @@ class GeminiAgentEngine(
                 modelName = settings.selectedModel,
                 apiKey = settings.currentApiKey(),
                 baseUrl = base,
-                protocolOverride = if (provider == AiProvider.AUTO_API) settings.autoDetectedProtocol else ""
+                protocolOverride = when (provider) {
+                    AiProvider.AUTO_API -> settings.autoDetectedProtocol
+                    AiProvider.CUSTOM_OPENAI -> settings.customProtocol
+                    else -> ""
+                }
             )
         }
         val modelLabel = settings.selectedModel.ifBlank { PRIMARY_MODEL }
@@ -198,7 +202,11 @@ class GeminiAgentEngine(
             provider = settings.selectedProvider,
             apiKey = settings.currentApiKey(),
             baseUrl = base,
-            protocolOverride = if (settings.selectedProvider == AiProvider.AUTO_API) settings.autoDetectedProtocol else ""
+            protocolOverride = when (settings.selectedProvider) {
+                AiProvider.AUTO_API -> settings.autoDetectedProtocol
+                AiProvider.CUSTOM_OPENAI -> settings.customProtocol
+                else -> ""
+            }
         )
     }
 
@@ -387,7 +395,11 @@ class GeminiAgentEngine(
                     attachedFileBytes = attachedFileBytes,
                     attachedFileName = attachedFileName,
                     attachedFileMimeType = attachedFileMimeType,
-                    protocolOverride = if (provider == AiProvider.AUTO_API) settings.autoDetectedProtocol else "",
+                    protocolOverride = when (provider) {
+                        AiProvider.AUTO_API -> settings.autoDetectedProtocol
+                        AiProvider.CUSTOM_OPENAI -> settings.customProtocol
+                        else -> ""
+                    },
                     onToolProgress = onToolProgress,
                     onTextDelta = onTextDelta
                 )

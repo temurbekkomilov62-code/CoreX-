@@ -161,6 +161,7 @@ import com.example.ui.components.RemindersSheet
 import com.example.ui.components.RenameSessionDialog
 import com.example.ui.components.ScreenAgentSheet
 import com.example.ui.components.SettingsSheet
+import com.example.ui.components.TerminalScreen
 import com.example.ui.components.ToolsShowcaseSheet
 import com.example.ui.theme.CoreXBrandTokens
 import kotlinx.coroutines.launch
@@ -188,6 +189,7 @@ fun ChatScreen(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showProviderSheet by remember { mutableStateOf(false) }
     var showConnectorsSheet by remember { mutableStateOf(false) }
+    var showTerminalScreen by remember { mutableStateOf(false) }
     var showBlockedAppsSheet by remember { mutableStateOf(false) }
     var showScreenAgentSheet by remember { mutableStateOf(false) }
     var showMediaStudioSheet by remember { mutableStateOf(false) }
@@ -499,6 +501,10 @@ fun ChatScreen(
                 if (closeDrawerOnAction) scope.launch { drawerState.close() }
                 startLiveCallWithPermission()
             },
+            onOpenTerminal = {
+                showTerminalScreen = true
+                if (closeDrawerOnAction) scope.launch { drawerState.close() }
+            },
             activeModelSummary = uiState.settings.selectedModel,
             remindersCount = uiState.reminders.count { !it.isCompleted },
             connectorsCount = uiState.settings.activeConnectorsCount(),
@@ -531,6 +537,7 @@ fun ChatScreen(
                 onOpenProviders = { showProviderSheet = true },
                 onOpenConnectors = { showConnectorsSheet = true },
                 onOpenReminders = { showRemindersSheet = true },
+                onOpenTerminal = { showTerminalScreen = true },
                 onOpenSettings = { showSettingsSheet = true },
                 onOpenLiveVoice = startLiveCallWithPermission,
                 onRefreshBriefing = {
@@ -798,6 +805,13 @@ fun ChatScreen(
             onVerifyInstagram = viewModel::verifyInstagramProfile,
             onFetchInstagramMedia = viewModel::fetchInstagramMedia,
             onDisconnectInstagram = viewModel::disconnectInstagram,
+            onSaveOpenCode = viewModel::saveOpenCodeConfig,
+            onTestOpenCode = viewModel::testOpenCodeConnection,
+            onDisconnectOpenCode = viewModel::disconnectOpenCode,
+            onOpenTerminal = {
+                showConnectorsSheet = false
+                showTerminalScreen = true
+            },
             onDismiss = { showConnectorsSheet = false }
         )
     }
@@ -884,6 +898,7 @@ fun ChatScreen(
             onTestConnection = viewModel::testProviderConnection,
             onDiscoverModels = viewModel::discoverProviderModels,
             onDetectAutoApi = viewModel::detectAutoApi,
+            onSaveManualApi = viewModel::saveAndTestManualApi,
             onDismiss = { showProviderSheet = false }
         )
     }
@@ -903,6 +918,18 @@ fun ChatScreen(
             onInterruptSpeaking = viewModel::interruptLiveCallSpeaking,
             onOpenSettings = { showSettingsSheet = true },
             onHangUp = viewModel::closeLiveCall
+        )
+    }
+
+    if (showTerminalScreen) {
+        TerminalScreen(
+            openCodeEnabled = uiState.settings.openCodeEnabled,
+            openCodeEndpoint = uiState.settings.openCodeEndpoint,
+            onOpenConnectors = {
+                showTerminalScreen = false
+                showConnectorsSheet = true
+            },
+            onBack = { showTerminalScreen = false }
         )
     }
 
@@ -946,6 +973,7 @@ private fun ChatScaffoldBody(
     onOpenProviders: () -> Unit,
     onOpenConnectors: () -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenTerminal: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLiveVoice: () -> Unit,
     onRefreshBriefing: () -> Unit,
@@ -1153,6 +1181,7 @@ private fun ChatScaffoldBody(
                     onOpenConnectors = onOpenConnectors,
                     onOpenDeviceFiles = onPickDocument,
                     onOpenReminders = onOpenReminders,
+                    onOpenTerminal = onOpenTerminal,
                     onOpenSettings = onOpenSettings,
                     modifier = Modifier
                         .fillMaxSize()

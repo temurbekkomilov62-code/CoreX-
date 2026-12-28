@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Power
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +59,7 @@ fun AgentRoomScreen(
     onOpenConnectors: () -> Unit,
     onOpenDeviceFiles: () -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenTerminal: () -> Unit = {},
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -127,6 +129,18 @@ fun AgentRoomScreen(
             isPrimaryGradient = false,
             testTag = "room_connectors_button",
             onClick = onOpenConnectors
+        )
+
+        AgentRoomCard(
+            icon = Icons.Rounded.Terminal,
+            iconBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+            iconTint = MaterialTheme.colorScheme.secondary,
+            title = "Terminal & OpenCode",
+            subtitle = "Android shell buyruqlari va OpenCode CLI/API ulanishi",
+            actionLabel = "Ochish",
+            isPrimaryGradient = false,
+            testTag = "room_terminal_button",
+            onClick = onOpenTerminal
         )
 
         AgentRoomCard(

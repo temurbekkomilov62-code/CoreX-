@@ -34,6 +34,16 @@ enum class AiProvider(
         defaultModel = "gpt-4o-mini",
         presetModels = emptyList()
     ),
+    CUSTOM_OPENAI(
+        id = "CUSTOM_OPENAI",
+        displayName = "Qo'lda API ulash (Manual)",
+        subtitleUz = "Base URL, protokol (OpenAI/Claude/Gemini), model va kalit",
+        requiresApiKey = false,
+        supportsCustomBaseUrl = true,
+        defaultBaseUrl = "https://api.openai.com/v1",
+        defaultModel = "gpt-4o-mini",
+        presetModels = listOf("gpt-4o-mini", "llama3.2", "qwen2.5:14b", "mistral")
+    ),
     OPENAI(
         id = "OPENAI",
         displayName = "OpenAI",
@@ -107,16 +117,6 @@ enum class AiProvider(
         defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
         defaultModel = "gemini-2.5-flash",
         presetModels = listOf("gemini-2.5-flash", "gemini-2.5-pro")
-    ),
-    CUSTOM_OPENAI(
-        id = "CUSTOM_OPENAI",
-        displayName = "Custom / Ollama / Server",
-        subtitleUz = "Har qanday OpenAI-mos API yoki lokal model",
-        requiresApiKey = false,
-        supportsCustomBaseUrl = true,
-        defaultBaseUrl = "http://127.0.0.1:11434/v1",
-        defaultModel = "llama3.2",
-        presetModels = listOf("llama3.2", "qwen2.5:14b", "mistral")
     );
 
     companion object {

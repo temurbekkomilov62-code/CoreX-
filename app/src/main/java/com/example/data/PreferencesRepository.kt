@@ -118,6 +118,7 @@ data class UserSettings(
     val selectedProvider: AiProvider = AiProvider.COREX_KEYLESS,
     val selectedModel: String = AiProvider.COREX_KEYLESS.defaultModel,
     val customBaseUrl: String = AiProvider.CUSTOM_OPENAI.defaultBaseUrl,
+    val customProtocol: String = "OPENAI",
     val apiKeysByProvider: Map<String, String> = emptyMap(),
     val fallbackToKeylessOnError: Boolean = true,
     val keylessWebSearchEnabled: Boolean = true,
@@ -161,7 +162,10 @@ data class UserSettings(
     val autoDetectedLabel: String = "",
     val screenAgentIntervalMs: Long = 1000L,
     val screenAgentAutoWatch: Boolean = false,
-    val screenAgentTriggerOnVoice: Boolean = true
+    val screenAgentTriggerOnVoice: Boolean = true,
+    val openCodeEnabled: Boolean = false,
+    val openCodeEndpoint: String = "https://api.opencode.ai/v1",
+    val openCodeApiKey: String = ""
 ) {
     val totalTokens: Long
         get() = tokenPromptTotal + tokenCompletionTotal
@@ -180,6 +184,7 @@ data class UserSettings(
         if (githubToken.isNotBlank() || githubUsername.isNotBlank()) count++
         if (telegramBotToken.isNotBlank()) count++
         if (instagramAccessToken.isNotBlank()) count++
+        if (openCodeEnabled) count++
         count += webhooks.size
         count += mcpServers.size
         return count
@@ -204,6 +209,7 @@ class PreferencesRepository(private val context: Context) {
         val PROVIDER = stringPreferencesKey("ai_provider")
         val MODEL = stringPreferencesKey("ai_model")
         val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
+        val CUSTOM_PROTOCOL = stringPreferencesKey("custom_protocol")
         val FALLBACK_KEYLESS = booleanPreferencesKey("fallback_keyless")
         val KEYLESS_WEB_SEARCH = booleanPreferencesKey("keyless_web_search")
         val TAVILY_API_KEY = stringPreferencesKey("tavily_api_key")
@@ -254,6 +260,9 @@ class PreferencesRepository(private val context: Context) {
         val SCREEN_AGENT_INTERVAL_MS = longPreferencesKey("screen_agent_interval_ms")
         val SCREEN_AGENT_AUTO_WATCH = booleanPreferencesKey("screen_agent_auto_watch")
         val SCREEN_AGENT_TRIGGER_VOICE = booleanPreferencesKey("screen_agent_trigger_voice")
+        val OPENCODE_ENABLED = booleanPreferencesKey("opencode_enabled")
+        val OPENCODE_ENDPOINT = stringPreferencesKey("opencode_endpoint")
+        val OPENCODE_API_KEY = stringPreferencesKey("opencode_api_key")
 
         fun apiKeyFor(providerId: String) = stringPreferencesKey("api_key_$providerId")
     }
@@ -275,6 +284,7 @@ class PreferencesRepository(private val context: Context) {
             selectedModel = model,
             customBaseUrl = prefs[Keys.CUSTOM_BASE_URL]?.takeIf { it.isNotBlank() }
                 ?: AiProvider.CUSTOM_OPENAI.defaultBaseUrl,
+            customProtocol = prefs[Keys.CUSTOM_PROTOCOL]?.takeIf { it.isNotBlank() } ?: "OPENAI",
             apiKeysByProvider = keys,
             fallbackToKeylessOnError = prefs[Keys.FALLBACK_KEYLESS] ?: true,
             keylessWebSearchEnabled = prefs[Keys.KEYLESS_WEB_SEARCH] ?: true,
@@ -320,7 +330,10 @@ class PreferencesRepository(private val context: Context) {
             autoDetectedLabel = prefs[Keys.AUTO_API_LABEL].orEmpty(),
             screenAgentIntervalMs = (prefs[Keys.SCREEN_AGENT_INTERVAL_MS] ?: 1000L).coerceIn(500L, 2000L),
             screenAgentAutoWatch = prefs[Keys.SCREEN_AGENT_AUTO_WATCH] ?: false,
-            screenAgentTriggerOnVoice = prefs[Keys.SCREEN_AGENT_TRIGGER_VOICE] ?: true
+            screenAgentTriggerOnVoice = prefs[Keys.SCREEN_AGENT_TRIGGER_VOICE] ?: true,
+            openCodeEnabled = prefs[Keys.OPENCODE_ENABLED] ?: false,
+            openCodeEndpoint = prefs[Keys.OPENCODE_ENDPOINT]?.takeIf { it.isNotBlank() } ?: "https://api.opencode.ai/v1",
+            openCodeApiKey = prefs[Keys.OPENCODE_API_KEY].orEmpty()
         )
     }
 
@@ -366,6 +379,24 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setCustomBaseUrl(baseUrl: String) {
         context.dataStore.edit { it[Keys.CUSTOM_BASE_URL] = baseUrl.trim() }
+    }
+
+    suspend fun saveManualApiConfig(
+        baseUrl: String,
+        protocol: String,
+        model: String,
+        apiKey: String
+    ) {
+        val cleanProto = protocol.trim().uppercase().ifBlank { "OPENAI" }
+        context.dataStore.edit {
+            it[Keys.PROVIDER] = AiProvider.CUSTOM_OPENAI.id
+            it[Keys.CUSTOM_BASE_URL] = baseUrl.trim()
+            it[Keys.CUSTOM_PROTOCOL] = cleanProto
+            if (model.isNotBlank()) {
+                it[Keys.MODEL] = model.trim()
+            }
+            it[Keys.apiKeyFor(AiProvider.CUSTOM_OPENAI.id)] = apiKey.trim()
+        }
     }
 
     suspend fun setFallbackToKeyless(enabled: Boolean) {
@@ -611,6 +642,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setScreenAgentTriggerOnVoice(enabled: Boolean) {
         context.dataStore.edit { it[Keys.SCREEN_AGENT_TRIGGER_VOICE] = enabled }
+    }
+
+    suspend fun saveOpenCodeConfig(enabled: Boolean, endpoint: String, apiKey: String) {
+        context.dataStore.edit {
+            it[Keys.OPENCODE_ENABLED] = enabled
+            it[Keys.OPENCODE_ENDPOINT] = endpoint.trim().ifBlank { "https://api.opencode.ai/v1" }
+            it[Keys.OPENCODE_API_KEY] = apiKey.trim()
+        }
     }
 
     private fun parseWebhooksJson(raw: String?): List<WebhookConfig> {

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Power
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -100,6 +101,10 @@ fun ConnectorsSheet(
     onVerifyInstagram: () -> Unit = {},
     onFetchInstagramMedia: () -> Unit = {},
     onDisconnectInstagram: () -> Unit = {},
+    onSaveOpenCode: (enabled: Boolean, endpoint: String, apiKey: String) -> Unit = { _, _, _ -> },
+    onTestOpenCode: () -> Unit = {},
+    onDisconnectOpenCode: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(ConnectorFilter.ALL) }
@@ -113,6 +118,8 @@ fun ConnectorsSheet(
     var tgTestText by remember { mutableStateOf("Salom! CoreX orqali test xabar.") }
     var igToken by remember(settings.instagramAccessToken) { mutableStateOf(settings.instagramAccessToken) }
     var igUserId by remember(settings.instagramUserId) { mutableStateOf(settings.instagramUserId) }
+    var ocEndpoint by remember(settings.openCodeEndpoint) { mutableStateOf(settings.openCodeEndpoint) }
+    var ocApiKey by remember(settings.openCodeApiKey) { mutableStateOf(settings.openCodeApiKey) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -882,6 +889,144 @@ fun ConnectorsSheet(
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // OpenCode & Terminal Card
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Terminal,
+                                    contentDescription = null,
+                                    tint = if (settings.openCodeEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                Column {
+                                    Text(
+                                        text = "OpenCode (Terminal & API)",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = if (settings.openCodeEnabled) {
+                                            "Faol: ${settings.openCodeEndpoint}"
+                                        } else {
+                                            "O'chirilgan — OpenCode server yoki mahalliy CLI ulash"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (settings.openCodeEnabled) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Ulangan",
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = ocEndpoint,
+                            onValueChange = { ocEndpoint = it },
+                            label = { Text("OpenCode Endpoint URL") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("opencode_endpoint_input")
+                        )
+                        OutlinedTextField(
+                            value = ocApiKey,
+                            onValueChange = { ocApiKey = it },
+                            label = { Text("OpenCode API Key (ixtiyoriy)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("opencode_api_key_input")
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GradientPillButton(
+                                text = "Saqlash",
+                                onClick = { onSaveOpenCode(true, ocEndpoint, ocApiKey) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("opencode_save_button")
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    onSaveOpenCode(true, ocEndpoint, ocApiKey)
+                                    onTestOpenCode()
+                                },
+                                enabled = ocEndpoint.isNotBlank(),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("opencode_test_button")
+                            ) {
+                                Text("Tekshirish")
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onOpenTerminal,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("opencode_open_terminal_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Terminal,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Terminalni ochish")
+                            }
+                            if (settings.openCodeEnabled) {
+                                TextButton(
+                                    onClick = onDisconnectOpenCode,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("opencode_disconnect_button")
+                                ) {
+                                    Text("Uzish", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -96,6 +97,7 @@ fun DrawerSidebarContent(
     onOpenProviders: () -> Unit = {},
     onOpenReminders: () -> Unit = {},
     onOpenLiveVoice: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
     activeModelSummary: String = "",
     remindersCount: Int = 0,
     connectorsCount: Int = 0,
@@ -220,6 +222,12 @@ fun DrawerSidebarContent(
                 label = if (connectorsCount > 0) "Connectors ($connectorsCount)" else "Connectors",
                 testTag = "drawer_connectors_button",
                 onClick = onOpenConnectors
+            )
+            SidebarActionRow(
+                icon = Icons.Rounded.Terminal,
+                label = "Terminal & OpenCode",
+                testTag = "drawer_terminal_button",
+                onClick = onOpenTerminal
             )
 
             // Compact collapsible secondary tools row so chat history gets plenty of vertical space
