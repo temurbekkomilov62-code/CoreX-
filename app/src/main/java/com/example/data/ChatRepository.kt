@@ -481,7 +481,8 @@ class ChatRepository(
     data class SavedAttachment(
         val path: String,
         val displayName: String,
-        val mimeType: String
+        val mimeType: String,
+        val sizeBytes: Long = 0L
     )
 
     suspend fun persistDocumentAttachment(uri: Uri): SavedAttachment? = withContext(Dispatchers.IO) {
@@ -497,17 +498,29 @@ class ChatRepository(
             val dir = File(context.filesDir, "attachments").apply { mkdirs() }
             val safeExt = displayName.substringAfterLast('.', "txt").take(8)
             val outFile = File(dir, "doc_${UUID.randomUUID()}.$safeExt")
-            val maxBytes = 15L * 1024L * 1024L // Keep well below Gemini 20MB inline limit
+            val maxBytes = 25L * 1024L * 1024L // Freebuff limit: 25 MB per file
+            var totalBytes = 0L
             context.contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
-                if (bytes.size > maxBytes) return@withContext null
-                outFile.writeBytes(bytes)
+                outFile.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        totalBytes += read
+                        if (totalBytes > maxBytes) {
+                            outFile.delete()
+                            return@withContext null
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
             } ?: return@withContext null
 
             SavedAttachment(
                 path = outFile.absolutePath,
                 displayName = displayName,
-                mimeType = mimeType
+                mimeType = mimeType,
+                sizeBytes = totalBytes
             )
         } catch (_: Exception) {
             null

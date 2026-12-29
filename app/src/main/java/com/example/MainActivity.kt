@@ -68,7 +68,8 @@ class MainActivity : ComponentActivity() {
 
             ZiyoTheme(
                 darkTheme = darkTheme,
-                accentStyle = settings.accentStyle
+                accentStyle = settings.accentStyle,
+                uiScale = settings.uiScale
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val user = currentUser

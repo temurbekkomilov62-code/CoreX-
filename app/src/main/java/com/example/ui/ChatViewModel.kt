@@ -10,11 +10,26 @@ import androidx.credentials.CredentialManager
 import com.example.AppContainer
 import com.example.accessibility.ScreenAgentBridge
 import com.example.accessibility.ScreenAgentOverlayController
+import com.example.ai.AgentWorkspace
 import com.example.ai.AiProvider
 import com.example.ai.AutoApiDetector
 import com.example.ai.ConnectionTestResult
+import com.example.ai.CustomSkillItem
+import com.example.ai.ExecutionTarget
+import com.example.ai.FileDiffEntry
+import com.example.ai.FreebuffCatalog
 import com.example.ai.GeminiAgentEngine
+import com.example.ai.PendingApprovalAction
+import com.example.ai.QueuedChatMessage
 import com.example.ai.UnifiedAgentBrain
+import com.example.ai.WorkspaceCheckpoint
+import com.example.ai.WorkspaceFileInfo
+import com.example.ai.computeWorkspaceDiff
+import com.example.notifications.TaskNotificationHelper
+import com.example.terminal.OpenCodeClient
+import com.example.terminal.TerminalExecutor
+import java.io.File
+import org.json.JSONObject
 import com.example.briefing.MorningBriefingManager
 import com.example.connectors.ConnectorActionResult
 import com.example.connectors.ConnectorClients
@@ -41,6 +56,7 @@ import com.example.firebase.CloudReminder
 import com.example.firebase.CloudSession
 import com.example.firebase.CloudSyncRepository
 import com.example.firebase.signOutFromFirebase
+import com.example.firebase.switchGoogleAccount
 import com.example.mcp.McpClient
 import com.example.mcp.McpServerConfig
 import com.example.media.KeylessMediaGenerators
@@ -103,6 +119,7 @@ data class ChatUiState(
     val composerText: String = "",
     val pendingImagePath: String? = null,
     val pendingAttachment: ChatRepository.SavedAttachment? = null,
+    val pendingAttachments: List<ChatRepository.SavedAttachment> = emptyList(),
     val generationState: GenerationUiState = GenerationUiState.Idle,
     val voiceState: VoiceState = VoiceState(),
     val lastFailedPrompt: String? = null,
@@ -126,7 +143,27 @@ data class ChatUiState(
     val cloudSyncedCount: Int = 0,
     val cloudErrorMessage: String? = null,
     val isCloudSyncing: Boolean = false,
-    val cloudSyncStatusMessage: String? = null
+    val cloudSyncStatusMessage: String? = null,
+    val queuedMessages: List<QueuedChatMessage> = emptyList(),
+    val activeGoal: String = "",
+    val activeSubagentMode: String = "",
+    val workspaceFiles: List<WorkspaceFileInfo> = emptyList(),
+    val agentsMdContent: String = "",
+    val canRedo: Boolean = false,
+    val showWorkspaceInspector: Boolean = false,
+    val workspaceInspectorInitialTab: Int = 0,
+    val customSkills: List<CustomSkillItem> = emptyList(),
+    val checkpoints: List<WorkspaceCheckpoint> = emptyList(),
+    val diffEntries: List<FileDiffEntry> = emptyList(),
+    val claudeMdContent: String = "",
+    val pendingApproval: PendingApprovalAction? = null,
+    val showLiveHub: Boolean = false,
+    val liveHubInitialTab: Int = 0,
+    val liveHubInitialUrl: String = "https://www.google.com",
+    val liveHubInitialQuery: String = "",
+    val showStudioSheet: Boolean = false,
+    val studioInitialTab: Int = 0,
+    val studioInitialPrompt: String = ""
 ) {
     val activeSession: ChatSessionEntity?
         get() = sessions.firstOrNull { it.id == activeSessionId }
@@ -149,6 +186,7 @@ private data class DraftState(
     val composerText: String = "",
     val pendingImagePath: String? = null,
     val pendingAttachment: ChatRepository.SavedAttachment? = null,
+    val pendingAttachments: List<ChatRepository.SavedAttachment> = emptyList(),
     val generationState: GenerationUiState = GenerationUiState.Idle,
     val lastFailedPrompt: String? = null,
     val isLiveCallActive: Boolean = false,
@@ -166,7 +204,27 @@ private data class DraftState(
     val selectedInstagramMediaId: String = "",
     val instagramComments: List<InstagramComment> = emptyList(),
     val isCloudSyncing: Boolean = false,
-    val cloudSyncStatusMessage: String? = null
+    val cloudSyncStatusMessage: String? = null,
+    val queuedMessages: List<QueuedChatMessage> = emptyList(),
+    val activeGoal: String = "",
+    val activeSubagentMode: String = "",
+    val workspaceFiles: List<WorkspaceFileInfo> = emptyList(),
+    val agentsMdContent: String = "",
+    val canRedo: Boolean = false,
+    val showWorkspaceInspector: Boolean = false,
+    val workspaceInspectorInitialTab: Int = 0,
+    val customSkills: List<CustomSkillItem> = emptyList(),
+    val checkpoints: List<WorkspaceCheckpoint> = emptyList(),
+    val diffEntries: List<FileDiffEntry> = emptyList(),
+    val claudeMdContent: String = "",
+    val pendingApproval: PendingApprovalAction? = null,
+    val showLiveHub: Boolean = false,
+    val liveHubInitialTab: Int = 0,
+    val liveHubInitialUrl: String = "https://www.google.com",
+    val liveHubInitialQuery: String = "",
+    val showStudioSheet: Boolean = false,
+    val studioInitialTab: Int = 0,
+    val studioInitialPrompt: String = ""
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -319,6 +377,7 @@ class ChatViewModel(
             composerText = d.composerText,
             pendingImagePath = d.pendingImagePath,
             pendingAttachment = d.pendingAttachment,
+            pendingAttachments = d.pendingAttachments,
             generationState = d.generationState,
             voiceState = core.voiceState,
             lastFailedPrompt = d.lastFailedPrompt,
@@ -342,7 +401,27 @@ class ChatViewModel(
             cloudSyncedCount = core.cloudCount,
             cloudErrorMessage = core.cloudError,
             isCloudSyncing = d.isCloudSyncing,
-            cloudSyncStatusMessage = d.cloudSyncStatusMessage
+            cloudSyncStatusMessage = d.cloudSyncStatusMessage,
+            queuedMessages = d.queuedMessages,
+            activeGoal = d.activeGoal,
+            activeSubagentMode = d.activeSubagentMode,
+            workspaceFiles = d.workspaceFiles,
+            agentsMdContent = d.agentsMdContent,
+            canRedo = d.canRedo,
+            showWorkspaceInspector = d.showWorkspaceInspector,
+            workspaceInspectorInitialTab = d.workspaceInspectorInitialTab,
+            customSkills = d.customSkills,
+            checkpoints = d.checkpoints,
+            diffEntries = d.diffEntries,
+            claudeMdContent = d.claudeMdContent,
+            pendingApproval = d.pendingApproval,
+            showLiveHub = d.showLiveHub,
+            liveHubInitialTab = d.liveHubInitialTab,
+            liveHubInitialUrl = d.liveHubInitialUrl,
+            liveHubInitialQuery = d.liveHubInitialQuery,
+            showStudioSheet = d.showStudioSheet,
+            studioInitialTab = d.studioInitialTab,
+            studioInitialPrompt = d.studioInitialPrompt
         )
     }.stateIn(
         scope = viewModelScope,
@@ -399,7 +478,15 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             repository.ensureBuiltInProjects()
+            refreshWorkspaceState()
             val user = Firebase.auth.currentUser
+            if (user != null) {
+                preferences.recordRecentGoogleAccount(
+                    uid = user.uid,
+                    displayName = user.displayName ?: "CoreX User",
+                    email = user.email.orEmpty()
+                )
+            }
             val settings = uiState.value.settings
             cloudSyncRepository.ensureUserProfile(
                 displayName = user?.displayName ?: "CoreX User",
@@ -410,6 +497,8 @@ class ChatViewModel(
             )
         }
     }
+
+    private var redoStack: List<ChatMessageEntity> = emptyList()
 
     fun onComposerTextChanged(text: String) {
         draft.value = draft.value.copy(composerText = text)
@@ -443,6 +532,7 @@ class ChatViewModel(
             generationState = GenerationUiState.Idle,
             pendingImagePath = null,
             pendingAttachment = null,
+            pendingAttachments = emptyList(),
             lastFailedPrompt = null
         )
     }
@@ -504,16 +594,46 @@ class ChatViewModel(
     }
 
     fun attachDocumentUri(uri: Uri) {
+        attachDocumentUris(listOf(uri))
+    }
+
+    fun attachDocumentUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         viewModelScope.launch {
-            val saved = repository.persistDocumentAttachment(uri)
-            if (saved != null) {
-                draft.value = draft.value.copy(pendingAttachment = saved)
-            } else {
-                draft.value = draft.value.copy(
-                    generationState = GenerationUiState.Error("Faylni o'qib bo'lmadi yoki hajmi 15 MB dan katta.")
-                )
+            val currentList = draft.value.pendingAttachments.toMutableList()
+            val maxFiles = 9
+            var rejectedSize = 0
+            var rejectedCount = 0
+            for (uri in uris) {
+                if (currentList.size >= maxFiles) {
+                    rejectedCount++
+                    continue
+                }
+                val saved = repository.persistDocumentAttachment(uri)
+                if (saved != null) {
+                    currentList.add(saved)
+                } else {
+                    rejectedSize++
+                }
             }
+            draft.value = draft.value.copy(
+                pendingAttachments = currentList,
+                pendingAttachment = currentList.firstOrNull(),
+                generationState = when {
+                    rejectedSize > 0 -> GenerationUiState.Error("$rejectedSize ta fayl o'qilmadi yoki hajmi 25 MB dan katta.")
+                    rejectedCount > 0 -> GenerationUiState.Error("Bir xabarda ko'pi bilan 9 ta fayl biriktirish mumkin.")
+                    else -> draft.value.generationState
+                }
+            )
         }
+    }
+
+    fun removePendingAttachment(path: String) {
+        val updated = draft.value.pendingAttachments.filterNot { it.path == path }
+        draft.value = draft.value.copy(
+            pendingAttachments = updated,
+            pendingAttachment = updated.firstOrNull()
+        )
     }
 
     fun clearPendingImage() {
@@ -521,7 +641,7 @@ class ChatViewModel(
     }
 
     fun clearPendingAttachment() {
-        draft.value = draft.value.copy(pendingAttachment = null)
+        draft.value = draft.value.copy(pendingAttachment = null, pendingAttachments = emptyList())
     }
 
     fun openArtifact(artifact: ArtifactEntity) {
@@ -536,23 +656,71 @@ class ChatViewModel(
         sendMessage(promptOverride = prompt)
     }
 
+    fun runSlashCommand(command: String) {
+        draft.value = draft.value.copy(composerText = "")
+        handleSlashCommand(command, clearComposer = true)
+    }
+
     fun sendMessage(promptOverride: String? = null) {
         val current = uiState.value
         val promptText = (promptOverride ?: current.composerText).trim()
         val imagePath = current.pendingImagePath
-        val attachment = current.pendingAttachment
+        val allAttachments = current.pendingAttachments.ifEmpty { listOfNotNull(current.pendingAttachment) }
+        val attachment = allAttachments.firstOrNull()
 
         if (promptText.isBlank() && imagePath == null && attachment == null) return
-        if (current.generationState is GenerationUiState.Thinking ||
+
+        // Inline !cmd or /bash cmd execution inside chat stream
+        if (imagePath == null && attachment == null) {
+            if (promptText.startsWith("!") && promptText.length > 1) {
+                val cmd = promptText.removePrefix("!").trim()
+                if (promptOverride == null) draft.value = draft.value.copy(composerText = "")
+                executeInlineBash(cmd)
+                return
+            }
+            if (promptText.startsWith("/")) {
+                if (handleSlashCommand(promptText, clearComposer = promptOverride == null)) {
+                    return
+                }
+            }
+            if (handleNaturalLanguageShortcut(promptText, clearComposer = promptOverride == null)) {
+                return
+            }
+        }
+        viewModelScope.launch {
+            preferences.awardXp(5, "first_chat")
+        }
+
+        val isBusy = current.generationState is GenerationUiState.Thinking ||
             current.generationState is GenerationUiState.Streaming
-        ) return
+        if (isBusy) {
+            if (promptText.isNotBlank() && imagePath == null && attachment == null) {
+                val updatedQueue = draft.value.queuedMessages + QueuedChatMessage(text = promptText)
+                draft.value = draft.value.copy(
+                    queuedMessages = updatedQueue,
+                    composerText = if (promptOverride == null) "" else current.composerText
+                )
+            }
+            return
+        }
+
+        // Detect explicit @subagent handle at start or inside message to highlight active mode
+        val matchedSubagent = FreebuffCatalog.subagents.firstOrNull { sub ->
+            promptText.contains("@${sub.handle}", ignoreCase = true)
+        }
+        redoStack = emptyList()
 
         draft.value = draft.value.copy(
             composerText = if (promptOverride == null) "" else current.composerText,
             pendingImagePath = null,
             pendingAttachment = null,
-            generationState = GenerationUiState.Thinking("CoreX ishlamoqda..."),
-            lastFailedPrompt = null
+            pendingAttachments = emptyList(),
+            generationState = GenerationUiState.Thinking(
+                if (matchedSubagent != null) "@${matchedSubagent.handle} ishlamoqda..." else "CoreX ishlamoqda..."
+            ),
+            lastFailedPrompt = null,
+            canRedo = false,
+            activeSubagentMode = matchedSubagent?.handle ?: draft.value.activeSubagentMode
         )
 
         activeGenerationJob?.cancel()
@@ -575,8 +743,10 @@ class ChatViewModel(
 
                 val historyBefore = repository.getMessagesSnapshot(sessionId)
                 val displayUserText = when {
+                    promptText.isNotBlank() && allAttachments.size > 1 -> "$promptText\n\n📎 (${allAttachments.size} ta fayl): ${allAttachments.joinToString(", ") { it.displayName }}"
                     promptText.isNotBlank() -> promptText
                     imagePath != null -> "Rasm tahlili"
+                    allAttachments.size > 1 -> "Fayllar tahlili (${allAttachments.size} ta): ${allAttachments.joinToString(", ") { it.displayName }}"
                     attachment != null -> "Fayl tahlili: ${attachment.displayName}"
                     else -> "So'rov"
                 }
@@ -591,12 +761,35 @@ class ChatViewModel(
                     attachmentMimeType = attachment?.mimeType
                 )
 
+                val multiFileContext = if (allAttachments.size > 1) {
+                    buildString {
+                        append("\n\nQO'SHIMCHA BIRIKTIRILGAN FAYLLAR (${allAttachments.size - 1} ta):\n")
+                        allAttachments.drop(1).forEach { extra ->
+                            val kb = (extra.sizeBytes / 1024L).coerceAtLeast(1L)
+                            append("\n--- ${extra.displayName} (${extra.mimeType}, ${kb} KB) ---\n")
+                            val isTextLike = extra.mimeType.startsWith("text/") ||
+                                extra.displayName.endsWith(".md", true) ||
+                                extra.displayName.endsWith(".json", true) ||
+                                extra.displayName.endsWith(".csv", true) ||
+                                extra.displayName.endsWith(".kt", true) ||
+                                extra.displayName.endsWith(".py", true) ||
+                                extra.displayName.endsWith(".js", true) ||
+                                extra.displayName.endsWith(".html", true) ||
+                                extra.displayName.endsWith(".xml", true)
+                            if (isTextLike && extra.sizeBytes <= 512_000L) {
+                                val text = runCatching { File(extra.path).readText().take(4_000) }.getOrDefault("")
+                                if (text.isNotBlank()) append(text).append('\n')
+                            }
+                        }
+                    }
+                } else ""
+
                 executeAgentReply(
                     sessionId = sessionId,
                     currentSettings = current.settings,
                     activeProject = current.activeProject,
                     historyBefore = historyBefore,
-                    promptText = promptText,
+                    promptText = promptText + multiFileContext,
                     imagePath = imagePath,
                     attachment = attachment
                 )
@@ -648,7 +841,97 @@ class ChatViewModel(
             ""
         }
 
-        val customInstructions = baseInstructions + watchedScreenBlock
+        val agentsMdBlock = draft.value.agentsMdContent.trim().takeIf { it.isNotBlank() }
+            ?.let { "\n\nLOYIHA QOIDALARI (AGENTS.md):\n${it.take(3500)}" }
+            .orEmpty()
+
+        val claudeMdBlock = draft.value.claudeMdContent.trim().takeIf { it.isNotBlank() }
+            ?.let { "\n\nLOYIHA QOIDALARI (CLAUDE.md):\n${it.take(3500)}" }
+            .orEmpty()
+
+        val goalBlock = draft.value.activeGoal.trim().takeIf { it.isNotBlank() }
+            ?.let { "\n\nFAOL MAQSAD (/goal): $it\nJavobing shu maqsadga erishishga qaratilsin." }
+            .orEmpty()
+
+        val activeModeHandle = draft.value.activeSubagentMode.ifBlank {
+            FreebuffCatalog.subagents.firstOrNull { promptText.contains("@${it.handle}", ignoreCase = true) }?.handle.orEmpty()
+        }
+        val subagentBlock = FreebuffCatalog.subagents
+            .firstOrNull { it.handle.equals(activeModeHandle, ignoreCase = true) }
+            ?.let { "\n\n${it.systemDirective}" }
+            .orEmpty()
+
+        val target = ExecutionTarget.fromName(currentSettings.executionTarget)
+        val teamBlock = if (target == ExecutionTarget.MULTI_AGENT) {
+            "\n\nKO'P AGENTLI (FREEBUFF) REJIM: Masala yechimida @planner (qisqa reja), @editor (aniq kod/yechim) va @reviewer (xato/xavfsizlik tekshiruvi) bosqichlarini qo'lla."
+        } else {
+            ""
+        }
+
+        val referencedFilesBlock = Regex("@file:([\\w./-]+)")
+            .findAll(promptText)
+            .map { it.groupValues[1] }
+            .distinct()
+            .take(3)
+            .mapNotNull { relPath ->
+                AgentWorkspace.readFile(appContext, relPath, maxChars = 4000).getOrNull()?.let { content ->
+                    "\n\n[WORKSPACE FAYL: $relPath]\n$content"
+                }
+            }
+            .joinToString("")
+
+        val customSkillsBlock = Regex("/skill:([a-zA-Z0-9_-]+)")
+            .findAll(promptText)
+            .map { it.groupValues[1].lowercase() }
+            .distinct()
+            .take(3)
+            .mapNotNull { slug ->
+                AgentWorkspace.readFile(appContext, ".agents/skills/$slug/SKILL.md", maxChars = 4000).getOrNull()?.let { content ->
+                    "\n\n[CUSTOM SKILL /skill:$slug]\n$content"
+                }
+            }
+            .joinToString("")
+
+        val customInstructions = baseInstructions + watchedScreenBlock + agentsMdBlock + claudeMdBlock + goalBlock + subagentBlock + teamBlock + referencedFilesBlock + customSkillsBlock
+
+        if (currentSettings.hooksEnabled && currentSettings.preToolHook.isNotBlank()) {
+            val workDir = File(appContext.filesDir, "agent_workspace").apply { mkdirs() }
+            TerminalExecutor.executeCommand(command = currentSettings.preToolHook, workingDir = workDir, timeoutMs = 5_000L)
+        }
+
+        if (target == ExecutionTarget.OPENCODE_CLOUD &&
+            currentSettings.openCodeEnabled &&
+            currentSettings.openCodeEndpoint.isNotBlank()
+        ) {
+            draft.value = draft.value.copy(
+                generationState = GenerationUiState.Thinking("OpenCode AI orqali bajarilmoqda...")
+            )
+            val openCodeResult = OpenCodeClient.sendPrompt(
+                prompt = buildString {
+                    if (agentsMdBlock.isNotBlank()) append(agentsMdBlock.trim()).append("\n\n")
+                    if (claudeMdBlock.isNotBlank()) append(claudeMdBlock.trim()).append("\n\n")
+                    if (goalBlock.isNotBlank()) append(goalBlock.trim()).append("\n\n")
+                    if (subagentBlock.isNotBlank()) append(subagentBlock.trim()).append("\n\n")
+                    append(promptText)
+                },
+                endpoint = currentSettings.openCodeEndpoint,
+                apiKey = currentSettings.openCodeApiKey,
+                preferredModel = currentSettings.selectedModel.takeIf { it.contains("code", ignoreCase = true) }.orEmpty()
+            )
+            val ocText = if (openCodeResult.exitCode == 0) {
+                openCodeResult.output
+            } else {
+                "⚠️ OpenCode ulanishida xato: ${openCodeResult.errorOutput.ifBlank { "nomalum xato" }}"
+            }
+            repository.insertMessage(
+                sessionId = sessionId,
+                role = "model",
+                text = ocText
+            )
+            draft.value = draft.value.copy(generationState = GenerationUiState.Idle)
+            drainNextQueuedMessage()
+            return
+        }
 
         val turnResult = agentEngine.runAgentTurn(
             sessionId = sessionId,
@@ -716,6 +999,17 @@ class ChatViewModel(
             artifactId = turnResult.createdArtifactId
         )
 
+        if (currentSettings.hooksEnabled && currentSettings.postToolHook.isNotBlank()) {
+            val workDir = File(appContext.filesDir, "agent_workspace").apply { mkdirs() }
+            TerminalExecutor.executeCommand(command = currentSettings.postToolHook, workingDir = workDir, timeoutMs = 5_000L)
+        }
+
+        TaskNotificationHelper.notifyTaskComplete(
+            context = appContext,
+            title = "CoreX javob berdi",
+            preview = finalText
+        )
+
         val sess = repository.getSession(sessionId)
         val allMsgs = repository.getMessagesSnapshot(sessionId)
         cloudSyncRepository.syncSession(
@@ -739,6 +1033,7 @@ class ChatViewModel(
         if (currentSettings.autoSpeakReplies) {
             voiceController.speak(finalText, currentSettings)
         }
+        drainNextQueuedMessage()
     }
 
     fun editAndResendUserMessage(message: ChatMessageEntity, newText: String) {
@@ -1061,6 +1356,767 @@ class ChatViewModel(
 
     fun setAccentStyle(style: AccentStyle) {
         viewModelScope.launch { preferences.setAccentStyle(style) }
+    }
+
+    fun setUiScale(scale: Float) {
+        viewModelScope.launch { preferences.setUiScale(scale) }
+    }
+
+    fun setExecutionTarget(target: ExecutionTarget) {
+        viewModelScope.launch { preferences.setExecutionTarget(target.name) }
+    }
+
+    fun toggleWorkspaceInspector(show: Boolean, initialTab: Int = 0) {
+        draft.value = draft.value.copy(
+            showWorkspaceInspector = show,
+            workspaceInspectorInitialTab = if (show) initialTab else draft.value.workspaceInspectorInitialTab
+        )
+        if (show) refreshWorkspaceState()
+    }
+
+    fun refreshWorkspaceState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val files = AgentWorkspace.listFiles(appContext)
+            val agentsMd = AgentWorkspace.readFile(appContext, "AGENTS.md").getOrDefault("")
+            val claudeMd = AgentWorkspace.readFile(appContext, "CLAUDE.md").getOrDefault("")
+            val skills = files
+                .filter { it.name.startsWith(".agents/skills/") && it.name.endsWith("/SKILL.md") }
+                .mapNotNull { info ->
+                    val slug = info.name.removePrefix(".agents/skills/").removeSuffix("/SKILL.md").trim()
+                    val body = AgentWorkspace.readFile(appContext, info.name, maxChars = 8_000).getOrNull().orEmpty()
+                    if (slug.isBlank()) null else CustomSkillItem(slug = slug, path = info.name, content = body)
+                }
+
+            val currentSnapshot = files
+                .filter { it.sizeBytes <= 64_000L }
+                .take(40)
+                .mapNotNull { info ->
+                    AgentWorkspace.readFile(appContext, info.name, maxChars = 8_000).getOrNull()?.let { info.name to it }
+                }
+                .toMap()
+
+            val existingCheckpoints = draft.value.checkpoints
+            val checkpoints = if (existingCheckpoints.isEmpty()) {
+                listOf(WorkspaceCheckpoint(label = "Boshlang'ich holat", files = currentSnapshot))
+            } else {
+                existingCheckpoints
+            }
+            val baseline = checkpoints.last().files
+            val diffs = computeWorkspaceDiff(baseline, currentSnapshot)
+
+            draft.value = draft.value.copy(
+                workspaceFiles = files,
+                agentsMdContent = agentsMd,
+                claudeMdContent = claudeMd,
+                customSkills = skills,
+                checkpoints = checkpoints,
+                diffEntries = diffs
+            )
+        }
+    }
+
+    fun saveCustomSkill(slug: String, content: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            AgentWorkspace.writeFile(appContext, ".agents/skills/$slug/SKILL.md", content)
+            preferences.awardXp(30, "use_skill")
+            refreshWorkspaceState()
+        }
+    }
+
+    fun deleteCustomSkill(slug: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            AgentWorkspace.deleteFile(appContext, ".agents/skills/$slug/SKILL.md")
+            refreshWorkspaceState()
+        }
+    }
+
+    fun createCheckpoint(label: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val files = AgentWorkspace.listFiles(appContext)
+            val snapshot = files
+                .filter { it.sizeBytes <= 64_000L }
+                .take(40)
+                .mapNotNull { info ->
+                    AgentWorkspace.readFile(appContext, info.name, maxChars = 8_000).getOrNull()?.let { info.name to it }
+                }
+                .toMap()
+            val updated = (draft.value.checkpoints + WorkspaceCheckpoint(label = label, files = snapshot)).takeLast(12)
+            draft.value = draft.value.copy(checkpoints = updated, diffEntries = emptyList())
+        }
+    }
+
+    fun restoreCheckpoint(id: String) {
+        val cp = draft.value.checkpoints.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            cp.files.forEach { (relPath, body) ->
+                AgentWorkspace.writeFile(appContext, relPath, body)
+            }
+            refreshWorkspaceState()
+        }
+    }
+
+    fun saveHooksConfig(enabled: Boolean, preTool: String, postTool: String) {
+        viewModelScope.launch { preferences.setHooksConfig(enabled, preTool, postTool) }
+    }
+
+    fun savePrivacyConfig(localWorkspaceOnly: Boolean, maskLogs: Boolean) {
+        viewModelScope.launch { preferences.setPrivacyConfig(localWorkspaceOnly, maskLogs) }
+    }
+
+    fun clearRecentGoogleAccounts() {
+        viewModelScope.launch { preferences.clearRecentGoogleAccounts() }
+    }
+
+    fun switchGoogleAccountInteractive(context: Context, onFeedback: (String) -> Unit) {
+        activeGenerationJob?.cancel()
+        val cm = CredentialManager.create(context)
+        switchGoogleAccount(
+            context = context,
+            credentialManager = cm,
+            onAuthSuccess = {
+                val u = Firebase.auth.currentUser
+                if (u != null) {
+                    viewModelScope.launch {
+                        preferences.recordRecentGoogleAccount(
+                            uid = u.uid,
+                            displayName = u.displayName ?: "CoreX User",
+                            email = u.email.orEmpty()
+                        )
+                    }
+                }
+                onFeedback("Google hisob almashtirildi: ${u?.email ?: u?.displayName.orEmpty()}")
+            },
+            onAuthError = { err -> onFeedback(err) },
+            scope = viewModelScope
+        )
+    }
+
+    fun saveAgentsMd(content: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            AgentWorkspace.writeFile(appContext, "AGENTS.md", content)
+            refreshWorkspaceState()
+        }
+    }
+
+    fun initAgentsMd() {
+        saveAgentsMd(FreebuffCatalog.defaultAgentsMd)
+    }
+
+    fun createWorkspaceFile(name: String, content: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            AgentWorkspace.writeFile(appContext, name, content)
+            refreshWorkspaceState()
+        }
+    }
+
+    fun deleteWorkspaceFile(name: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            AgentWorkspace.deleteFile(appContext, name)
+            refreshWorkspaceState()
+        }
+    }
+
+    fun insertIntoComposer(snippet: String) {
+        val current = draft.value.composerText
+        val updated = when {
+            current.isBlank() -> snippet
+            current.endsWith(" ") || current.endsWith("\n") -> current + snippet
+            else -> "$current $snippet"
+        }
+        draft.value = draft.value.copy(composerText = updated)
+    }
+
+    fun clearActiveGoal() {
+        draft.value = draft.value.copy(activeGoal = "")
+    }
+
+    fun clearActiveSubagentMode() {
+        draft.value = draft.value.copy(activeSubagentMode = "")
+    }
+
+    fun removeQueuedMessage(id: String) {
+        draft.value = draft.value.copy(
+            queuedMessages = draft.value.queuedMessages.filterNot { it.id == id }
+        )
+    }
+
+    fun moveQueuedMessageUp(id: String) {
+        val list = draft.value.queuedMessages.toMutableList()
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx > 0) {
+            val item = list.removeAt(idx)
+            list.add(idx - 1, item)
+            draft.value = draft.value.copy(queuedMessages = list)
+        }
+    }
+
+    fun sendQueuedNow(id: String) {
+        val item = draft.value.queuedMessages.firstOrNull { it.id == id } ?: return
+        val remaining = draft.value.queuedMessages.filterNot { it.id == id }
+        draft.value = draft.value.copy(queuedMessages = remaining)
+        if (draft.value.generationState is GenerationUiState.Thinking ||
+            draft.value.generationState is GenerationUiState.Streaming
+        ) {
+            stopGeneration()
+        }
+        sendMessage(promptOverride = item.text)
+    }
+
+    fun clearQueue() {
+        draft.value = draft.value.copy(queuedMessages = emptyList())
+    }
+
+    private fun drainNextQueuedMessage() {
+        val next = draft.value.queuedMessages.firstOrNull() ?: return
+        val rest = draft.value.queuedMessages.drop(1)
+        draft.value = draft.value.copy(queuedMessages = rest)
+        sendMessage(promptOverride = next.text)
+    }
+
+    private fun handleSlashCommand(raw: String, clearComposer: Boolean): Boolean {
+        val parts = raw.trim().split(Regex("\\s+"), limit = 2)
+        val cmd = parts[0].lowercase()
+        val arg = parts.getOrElse(1) { "" }.trim()
+
+        fun done() {
+            if (clearComposer) draft.value = draft.value.copy(composerText = "")
+        }
+
+        return when (cmd) {
+            "/goal" -> {
+                if (arg.isBlank()) {
+                    draft.value = draft.value.copy(activeGoal = "")
+                } else {
+                    draft.value = draft.value.copy(activeGoal = arg)
+                }
+                done()
+                true
+            }
+            "/bash" -> {
+                done()
+                if (arg.isNotBlank()) executeInlineBash(arg)
+                true
+            }
+            "/buffy" -> {
+                done()
+                openBuffyThread()
+                true
+            }
+            "/design" -> {
+                done()
+                openStudioSheet(tab = 0, prompt = arg)
+                true
+            }
+            "/whiteboard" -> {
+                done()
+                openStudioSheet(tab = 1)
+                true
+            }
+            "/rewards" -> {
+                done()
+                openStudioSheet(tab = 2)
+                true
+            }
+            "/remember" -> {
+                done()
+                if (arg.isNotBlank()) saveMemoryFromChat(arg)
+                true
+            }
+            "/theme" -> {
+                done()
+                if (arg.isNotBlank()) applyThemeFromChat(arg)
+                true
+            }
+            "/plan" -> {
+                done()
+                val prompt = if (arg.isNotBlank()) "@planner $arg" else "@planner Hozirgi vazifa uchun qadam-baqadam reja tuz."
+                draft.value = draft.value.copy(activeSubagentMode = "planner")
+                viewModelScope.launch { preferences.awardXp(20, "use_plan") }
+                sendMessage(promptOverride = prompt)
+                true
+            }
+            "/interview" -> {
+                done()
+                val topic = arg.ifBlank { "loyiha va vazifamiz" }
+                draft.value = draft.value.copy(activeSubagentMode = "planner")
+                viewModelScope.launch { preferences.awardXp(20, "use_plan") }
+                sendMessage(
+                    promptOverride = "@planner $topic bo'yicha reja yoki kod yozishdan oldin mendan 4–6 ta eng muhim aniqlashtiruvchi savol so'ra (raqamlangan ro'yxatda, qisqa va aniq). Hali kod yozma."
+                )
+                true
+            }
+            "/search" -> {
+                done()
+                runLocalCodeSearch(arg)
+                true
+            }
+            "/browser" -> {
+                done()
+                val targetUrl = if (arg.isNotBlank()) arg else "https://www.google.com"
+                openLiveHub(tab = 0, url = targetUrl)
+                true
+            }
+            "/build" -> {
+                done()
+                viewModelScope.launch { preferences.awardXp(30, "use_builder") }
+                openLiveHub(tab = 1, query = arg)
+                true
+            }
+            "/shop" -> {
+                done()
+                openLiveHub(tab = 2, query = arg)
+                true
+            }
+            "/hub" -> {
+                done()
+                openLiveHub(tab = 3)
+                true
+            }
+            "/doc" -> {
+                done()
+                val topic = arg.ifBlank { "loyiha hujjati" }
+                draft.value = draft.value.copy(activeSubagentMode = "media")
+                sendMessage(promptOverride = "@media \"$topic\" mavzusida chiroyli, tuzilgan Markdown hujjat (sarlavha, bo'limlar, asosiy xulosalar) tayyorla va workspace'ga saqla.")
+                true
+            }
+            "/sheet" -> {
+                done()
+                val topic = arg.ifBlank { "hisobot jadvali" }
+                draft.value = draft.value.copy(activeSubagentMode = "media")
+                sendMessage(promptOverride = "@media \"$topic\" mavzusida aniq ustunli jadval (Markdown + CSV formatida) tayyorla va workspace'ga saqla.")
+                true
+            }
+            "/slide" -> {
+                done()
+                val topic = arg.ifBlank { "taqdimot" }
+                draft.value = draft.value.copy(activeSubagentMode = "media")
+                sendMessage(promptOverride = "@media \"$topic\" mavzusida 6–8 ta slaydli chiroyli HTML taqdimot (deck) tayyorla va workspace'ga saqla.")
+                true
+            }
+            "/review" -> {
+                done()
+                val prompt = if (arg.isNotBlank()) "@reviewer $arg" else "@reviewer Oxirgi o'zgartirish va javobni sinchkov tekshirib xato yoki yaxshilashlarni top."
+                draft.value = draft.value.copy(activeSubagentMode = "reviewer")
+                sendMessage(promptOverride = prompt)
+                true
+            }
+            "/compact" -> {
+                done()
+                handleCompact()
+                true
+            }
+            "/undo" -> {
+                done()
+                handleUndo()
+                true
+            }
+            "/redo" -> {
+                done()
+                handleRedo()
+                true
+            }
+            "/init" -> {
+                done()
+                initAgentsMd()
+                draft.value = draft.value.copy(showWorkspaceInspector = true)
+                true
+            }
+            "/skills" -> {
+                done()
+                toggleWorkspaceInspector(true, initialTab = 3)
+                true
+            }
+            "/diff" -> {
+                done()
+                toggleWorkspaceInspector(true, initialTab = 4)
+                true
+            }
+            "/checkpoint" -> {
+                done()
+                val label = arg.ifBlank { "Checkpoint #${draft.value.checkpoints.size + 1}" }
+                createCheckpoint(label)
+                toggleWorkspaceInspector(true, initialTab = 4)
+                true
+            }
+            "/workspace" -> {
+                done()
+                toggleWorkspaceInspector(true, initialTab = 0)
+                true
+            }
+            "/new" -> {
+                done()
+                startNewChat()
+                true
+            }
+            else -> false
+        }
+    }
+
+    fun openLiveHub(
+        tab: Int = 0,
+        url: String = draft.value.liveHubInitialUrl,
+        query: String = ""
+    ) {
+        draft.value = draft.value.copy(
+            showLiveHub = true,
+            liveHubInitialTab = tab.coerceIn(0, 3),
+            liveHubInitialUrl = url.ifBlank { "https://www.google.com" },
+            liveHubInitialQuery = query
+        )
+    }
+
+    fun closeLiveHub() {
+        draft.value = draft.value.copy(showLiveHub = false)
+    }
+
+    fun openStudioSheet(tab: Int = 0, prompt: String = "") {
+        draft.value = draft.value.copy(
+            showStudioSheet = true,
+            studioInitialTab = tab.coerceIn(0, 2),
+            studioInitialPrompt = prompt
+        )
+    }
+
+    fun closeStudioSheet() {
+        draft.value = draft.value.copy(showStudioSheet = false)
+    }
+
+    fun openBuffyThread() {
+        viewModelScope.launch {
+            val savedId = uiState.value.settings.buffySessionId
+            val existing = uiState.value.sessions.firstOrNull { it.id == savedId || it.title.startsWith("Buffy") }
+            val sessionId = existing?.id ?: repository.createSession(
+                title = "Buffy — Shaxsiy Yordamchi",
+                modeKey = UnifiedAgentBrain.MODE_KEY,
+                projectId = uiState.value.activeProject?.id
+            )
+            preferences.setBuffySessionId(sessionId)
+            preferences.toggleArchiveSession(sessionId, archive = false)
+            draft.value = draft.value.copy(
+                activeSessionId = sessionId,
+                activeTab = MainTab.CHAT
+            )
+        }
+    }
+
+    fun setWorkspaceMode(mode: String) {
+        viewModelScope.launch {
+            preferences.setWorkspaceMode(mode)
+            if (mode.equals("CODE", ignoreCase = true)) {
+                draft.value = draft.value.copy(activeSubagentMode = draft.value.activeSubagentMode.ifBlank { "editor" })
+            }
+        }
+    }
+
+    fun toggleArchiveSession(sessionId: Long, archive: Boolean) {
+        viewModelScope.launch {
+            preferences.toggleArchiveSession(sessionId, archive)
+        }
+    }
+
+    fun awardXpQuest(delta: Int, questId: String) {
+        viewModelScope.launch {
+            preferences.awardXp(delta, questId)
+        }
+    }
+
+    fun setWallpaperUri(uri: Uri, onMessage: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dir = File(appContext.filesDir, "wallpapers").apply { mkdirs() }
+                val dest = File(dir, "chat_bg_${System.currentTimeMillis()}.jpg")
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Rasmni o'qib bo'lmadi")
+                preferences.setWallpaperConfig(dest.absolutePath, uiState.value.settings.wallpaperScrimAlpha)
+            }.onSuccess {
+                viewModelScope.launch { onMessage("Orqa fon rasmi o'rnatildi") }
+            }.onFailure { err ->
+                viewModelScope.launch { onMessage("Xatolik: ${err.message ?: "rasm yuklanmadi"}") }
+            }
+        }
+    }
+
+    fun clearWallpaper() {
+        viewModelScope.launch {
+            preferences.setWallpaperConfig("", uiState.value.settings.wallpaperScrimAlpha)
+        }
+    }
+
+    fun setWallpaperScrim(alpha: Float) {
+        viewModelScope.launch {
+            preferences.setWallpaperConfig(uiState.value.settings.wallpaperPath, alpha)
+        }
+    }
+
+    fun importThemeJson(raw: String, onMessage: (String) -> Unit) {
+        viewModelScope.launch {
+            preferences.importThemeJson(raw)
+                .onSuccess { summary -> onMessage("Tema qo'llandi: $summary") }
+                .onFailure { onMessage("Noto'g'ri JSON tema formati") }
+        }
+    }
+
+    fun exportThemeJson(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            onReady(preferences.exportThemeJson())
+        }
+    }
+
+    private fun handleNaturalLanguageShortcut(raw: String, clearComposer: Boolean): Boolean {
+        val trimmed = raw.trim()
+        val lowered = trimmed.lowercase()
+        val memoryPrefixes = listOf("remember ", "remember:", "eslab qol ", "eslab qol:", "xotiraga saqla ")
+        val matchedPrefix = memoryPrefixes.firstOrNull { lowered.startsWith(it) }
+        if (matchedPrefix != null) {
+            val fact = trimmed.substring(matchedPrefix.length).trim()
+            if (fact.isNotBlank()) {
+                if (clearComposer) draft.value = draft.value.copy(composerText = "")
+                saveMemoryFromChat(fact)
+                return true
+            }
+        }
+        val isThemeRequest = (lowered.contains("theme") || lowered.contains("mavzu")) &&
+            (lowered.contains("switch") || lowered.contains("change") || lowered.contains("o't") || lowered.contains("qo'y") || lowered.contains("almashtir"))
+        if (isThemeRequest) {
+            if (clearComposer) draft.value = draft.value.copy(composerText = "")
+            applyThemeFromChat(lowered)
+            return true
+        }
+        return false
+    }
+
+    private fun saveMemoryFromChat(fact: String) {
+        viewModelScope.launch {
+            repository.addMemoryFact(category = "user_pref", content = fact)
+            preferences.awardXp(20, "use_memory")
+            val sessionId = draft.value.activeSessionId ?: repository.createSession(
+                title = "Buffy — Shaxsiy Yordamchi",
+                modeKey = UnifiedAgentBrain.MODE_KEY,
+                projectId = uiState.value.activeProject?.id
+            ).also { draft.value = draft.value.copy(activeSessionId = it) }
+            repository.insertMessage(sessionId, "user", "remember $fact")
+            repository.insertMessage(sessionId, "model", "🧠 **Doimiy xotiraga saqlandi:** $fact (+20 XP)")
+        }
+    }
+
+    private fun applyThemeFromChat(query: String) {
+        val q = query.lowercase()
+        val targetAccent = when {
+            q.contains("tide") || q.contains("ocean") -> AccentStyle.TIDE
+            q.contains("forest") || q.contains("sage") -> AccentStyle.FOREST
+            q.contains("sunset") || q.contains("coral") -> AccentStyle.SUNSET
+            q.contains("violet") || q.contains("purple") -> AccentStyle.VIOLET
+            q.contains("amber") || q.contains("gold") -> AccentStyle.AMBER
+            q.contains("emerald") || q.contains("freebuff") || q.contains("green") -> AccentStyle.EMERALD
+            q.contains("teal") -> AccentStyle.TEAL
+            q.contains("obsidian") -> AccentStyle.OBSIDIAN
+            else -> null
+        }
+        viewModelScope.launch {
+            val sessionId = draft.value.activeSessionId ?: repository.createSession(
+                title = "Buffy — Shaxsiy Yordamchi",
+                modeKey = UnifiedAgentBrain.MODE_KEY,
+                projectId = uiState.value.activeProject?.id
+            ).also { draft.value = draft.value.copy(activeSessionId = it) }
+            when {
+                q.contains("dark") || q.contains("tungi") -> preferences.setTheme(ThemePreference.DARK)
+                q.contains("light") || q.contains("yorug") -> preferences.setTheme(ThemePreference.LIGHT)
+            }
+            val msg = if (targetAccent != null) {
+                if (uiState.value.settings.xpPoints >= targetAccent.unlockXp) {
+                    preferences.setAccentStyle(targetAccent)
+                    "🎨 Mavzu **${targetAccent.label}** ga almashtirildi!"
+                } else {
+                    "🔒 **${targetAccent.label}** mavzusi ${targetAccent.unlockXp} XP da ochiladi (hozir: ${uiState.value.settings.xpPoints} XP). `/rewards` orqali kvestlarni ko'ring."
+                }
+            } else {
+                "🎨 Mavzular: Obsidian, Teal, Emerald, Violet, Amber, Tide (${AccentStyle.TIDE.unlockXp} XP), Forest (${AccentStyle.FOREST.unlockXp} XP), Sunset (${AccentStyle.SUNSET.unlockXp} XP)."
+            }
+            repository.insertMessage(sessionId, "user", query)
+            repository.insertMessage(sessionId, "model", msg)
+        }
+    }
+
+    fun approvePendingAction() {
+        val action = draft.value.pendingApproval ?: return
+        draft.value = draft.value.copy(pendingApproval = null)
+        when (action.actionKind) {
+            "BASH" -> executeInlineBash(action.payload, bypassApproval = true)
+        }
+    }
+
+    fun rejectPendingAction() {
+        val action = draft.value.pendingApproval ?: return
+        draft.value = draft.value.copy(pendingApproval = null)
+        viewModelScope.launch {
+            val sessionId = draft.value.activeSessionId ?: return@launch
+            repository.insertMessage(
+                sessionId = sessionId,
+                role = "model",
+                text = "🛡️ Tasdiqlash kartasi rad etildi — `${action.payload}` bajarilmadi."
+            )
+        }
+    }
+
+    private fun isRiskyBashCommand(command: String): Boolean {
+        val lowered = command.trim().lowercase()
+        val patterns = listOf("rm ", "curl ", "wget ", "mv ", "chmod ", "dd ", "chown ", "shred ", "mkfs")
+        return patterns.any { lowered.startsWith(it) || lowered.contains(" $it") || lowered.contains("&&$it") || lowered.contains(";$it") }
+    }
+
+    private fun runLocalCodeSearch(query: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = uiState.value
+            val sessionId = current.activeSessionId ?: run {
+                val newId = repository.createSession(
+                    title = "Qidiruv: ${query.ifBlank { "workspace" }.take(24)}",
+                    modeKey = UnifiedAgentBrain.MODE_KEY,
+                    projectId = current.activeProject?.id
+                )
+                draft.value = draft.value.copy(activeSessionId = newId)
+                newId
+            }
+            val cleanQuery = query.trim()
+            repository.insertMessage(sessionId = sessionId, role = "user", text = "/search $cleanQuery")
+            if (cleanQuery.isBlank()) {
+                repository.insertMessage(
+                    sessionId = sessionId,
+                    role = "model",
+                    text = "🔎 **Code Searcher (AI chaqirmasdan):** Foydalanish — `/search kalit_soz`"
+                )
+                return@launch
+            }
+            val hits = AgentWorkspace.searchFiles(appContext, cleanQuery)
+            val reply = if (hits.isEmpty()) {
+                "🔎 **`$cleanQuery`** bo'yicha workspace fayllarida moslik topilmadi (AI ishlatilmadi, 0 token)."
+            } else {
+                buildString {
+                    append("🔎 **Code Searcher — `$cleanQuery` (${hits.size} ta natija, 0 AI token):**\n\n")
+                    hits.forEach { (path, line) ->
+                        append("- `$path`: ${line.take(140)}\n")
+                    }
+                }
+            }
+            repository.insertMessage(sessionId = sessionId, role = "model", text = reply)
+        }
+    }
+
+    private fun executeInlineBash(command: String, bypassApproval: Boolean = false) {
+        if (!bypassApproval && isRiskyBashCommand(command)) {
+            draft.value = draft.value.copy(
+                pendingApproval = PendingApprovalAction(
+                    title = "Xavfli terminal buyrug'ini tasdiqlang",
+                    description = "Bu buyruq fayllarni o'chirishi, tarmoqqa murojaat qilishi yoki ruxsatlarni o'zgartirishi mumkin. Bajarishdan oldin ruxsat bering.",
+                    actionKind = "BASH",
+                    payload = command
+                )
+            )
+            TaskNotificationHelper.notifyApprovalNeeded(appContext, command)
+            return
+        }
+        viewModelScope.launch {
+            val current = uiState.value
+            val sessionId = current.activeSessionId ?: run {
+                val newId = repository.createSession(
+                    title = "Terminal: ${command.take(28)}",
+                    modeKey = UnifiedAgentBrain.MODE_KEY,
+                    projectId = current.activeProject?.id
+                )
+                draft.value = draft.value.copy(activeSessionId = newId)
+                newId
+            }
+            repository.insertMessage(sessionId = sessionId, role = "user", text = "!$command")
+            draft.value = draft.value.copy(generationState = GenerationUiState.Thinking("Terminal bajarilmoqda..."))
+            val workDir = File(appContext.filesDir, "agent_workspace").apply { mkdirs() }
+            val result = TerminalExecutor.executeCommand(command = command, workingDir = workDir)
+            val mask: (String) -> String = { raw ->
+                if (!current.settings.privacyMaskLogs) raw else {
+                    raw.replace(Regex("(sk-[a-zA-Z0-9_-]{8,}|AIza[a-zA-Z0-9_-]{12,}|Bearer\\s+\\S+)"), "[YASHIRILGAN]")
+                }
+            }
+            val body = buildString {
+                append("```bash\n$ ${result.command}\n")
+                if (result.output.isNotBlank()) append(mask(result.output)).append("\n")
+                if (result.errorOutput.isNotBlank()) append(mask(result.errorOutput)).append("\n")
+                append("```\n")
+                append("Exit: `${result.exitCode}` • `${result.durationMs} ms`")
+            }
+            repository.insertMessage(sessionId = sessionId, role = "model", text = body)
+            draft.value = draft.value.copy(generationState = GenerationUiState.Idle)
+            refreshWorkspaceState()
+        }
+    }
+
+    fun handleUndo() {
+        val sessionId = draft.value.activeSessionId ?: return
+        viewModelScope.launch {
+            val msgs = repository.getMessagesSnapshot(sessionId)
+            if (msgs.isEmpty()) return@launch
+            val toRemove = if (msgs.size >= 2 && msgs.last().role == "model" && msgs[msgs.size - 2].role == "user") {
+                listOf(msgs[msgs.size - 2], msgs.last())
+            } else {
+                listOf(msgs.last())
+            }
+            toRemove.forEach { repository.deleteMessage(it.id) }
+            redoStack = toRemove
+            draft.value = draft.value.copy(canRedo = true)
+        }
+    }
+
+    fun handleRedo() {
+        val sessionId = draft.value.activeSessionId ?: return
+        val restored = redoStack
+        if (restored.isEmpty()) return
+        redoStack = emptyList()
+        draft.value = draft.value.copy(canRedo = false)
+        viewModelScope.launch {
+            restored.forEach { msg ->
+                repository.insertMessage(
+                    sessionId = sessionId,
+                    role = msg.role,
+                    text = msg.text,
+                    imagePath = msg.imagePath,
+                    attachmentPath = msg.attachmentPath,
+                    attachmentName = msg.attachmentName,
+                    attachmentMimeType = msg.attachmentMimeType,
+                    traceJson = msg.traceJson,
+                    artifactId = msg.artifactId
+                )
+            }
+        }
+    }
+
+    fun handleCompact() {
+        val sessionId = draft.value.activeSessionId ?: return
+        viewModelScope.launch {
+            val msgs = repository.getMessagesSnapshot(sessionId)
+            if (msgs.size <= 4) return@launch
+            val summaryLines = msgs.dropLast(2).takeLast(12).joinToString("\n") { m ->
+                val prefix = if (m.role == "user") "Foydalanuvchi" else "CoreX"
+                "- $prefix: ${m.text.replace("\n", " ").take(140)}"
+            }
+            val keepTail = msgs.takeLast(2)
+            msgs.forEach { repository.deleteMessage(it.id) }
+            repository.insertMessage(
+                sessionId = sessionId,
+                role = "model",
+                text = "**Suhbat qisqartirildi (/compact)**\n\n$summaryLines"
+            )
+            keepTail.forEach { m ->
+                repository.insertMessage(
+                    sessionId = sessionId,
+                    role = m.role,
+                    text = m.text,
+                    imagePath = m.imagePath,
+                    attachmentPath = m.attachmentPath,
+                    attachmentName = m.attachmentName,
+                    attachmentMimeType = m.attachmentMimeType,
+                    traceJson = m.traceJson,
+                    artifactId = m.artifactId
+                )
+            }
+        }
     }
 
     fun onGoogleOAuthTokenReceived(accessToken: String) {
@@ -1386,6 +2442,77 @@ class ChatViewModel(
                 summary = res.message,
                 items = res.tools.map { "${it.name}: ${it.description.ifBlank { "Vosita" }}" }
             )
+        }
+    }
+
+    fun toggleMcpServerApproved(id: String, approved: Boolean) {
+        viewModelScope.launch {
+            preferences.setMcpServerApproved(id, approved)
+            draft.value = draft.value.copy(
+                connectorActionResult = ConnectorActionResult(
+                    success = true,
+                    summary = if (approved) "MCP server tasdiqlandi" else "MCP server 'Ruxsat kerak' holatiga o'tkazildi"
+                )
+            )
+        }
+    }
+
+    fun importAgentsMcpJson() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = AgentWorkspace.readFile(appContext, ".agents/mcp.json", maxChars = 16_000).getOrNull()
+            if (raw.isNullOrBlank()) {
+                val template = """
+                    {
+                      "mcpServers": {
+                        "example": {
+                          "url": "https://example.com/mcp",
+                          "apiKey": ""
+                        }
+                      }
+                    }
+                """.trimIndent()
+                AgentWorkspace.writeFile(appContext, ".agents/mcp.json", template)
+                refreshWorkspaceState()
+                draft.value = draft.value.copy(
+                    connectorActionResult = ConnectorActionResult(
+                        success = true,
+                        summary = ".agents/mcp.json shabloni yaratildi (Workspace -> Fayllar)"
+                    )
+                )
+                return@launch
+            }
+            try {
+                val root = JSONObject(raw)
+                val serversObj = root.optJSONObject("mcpServers") ?: root
+                var imported = 0
+                val keys = serversObj.keys()
+                while (keys.hasNext()) {
+                    val name = keys.next()
+                    val entry = serversObj.optJSONObject(name) ?: continue
+                    val url = entry.optString("url").trim()
+                    if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
+                        preferences.addMcpServer(
+                            McpServerConfig(
+                                name = name.trim(),
+                                url = url,
+                                apiKey = entry.optString("apiKey").trim(),
+                                approved = false
+                            )
+                        )
+                        imported++
+                    }
+                }
+                draft.value = draft.value.copy(
+                    connectorActionResult = ConnectorActionResult(
+                        success = imported > 0,
+                        summary = if (imported > 0) "$imported ta MCP server 'Ruxsat kerak' holatida import qilindi" else ".agents/mcp.json da yaroqli URL topilmadi"
+                    )
+                )
+            } catch (e: Exception) {
+                draft.value = draft.value.copy(
+                    connectorActionResult = ConnectorActionResult(false, "JSON xatosi: ${e.localizedMessage}")
+                )
+            }
         }
     }
 

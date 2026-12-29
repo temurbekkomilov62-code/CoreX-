@@ -16,7 +16,8 @@ data class McpServerConfig(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val url: String,
-    val apiKey: String = ""
+    val apiKey: String = "",
+    val approved: Boolean = false
 )
 
 data class McpToolSpec(

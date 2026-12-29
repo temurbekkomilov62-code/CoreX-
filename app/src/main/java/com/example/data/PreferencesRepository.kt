@@ -94,9 +94,15 @@ enum class TtsEngineMode(val label: String) {
     }
 }
 
-enum class AccentStyle(val label: String) {
-    OBSIDIAN("Obsidian"),
-    TEAL("Teal");
+enum class AccentStyle(val label: String, val unlockXp: Int = 0) {
+    OBSIDIAN("Obsidian", 0),
+    TEAL("Teal", 0),
+    EMERALD("Freebuff Green", 0),
+    VIOLET("Cursor Violet", 0),
+    AMBER("Amber Glow", 0),
+    TIDE("Tide Ocean", 25),
+    FOREST("Forest Sage", 60),
+    SUNSET("Sunset Coral", 120);
 
     companion object {
         fun fromName(name: String?): AccentStyle =
@@ -109,6 +115,13 @@ data class WebhookConfig(
     val name: String,
     val url: String,
     val method: String = "POST"
+)
+
+data class RecentGoogleAccount(
+    val uid: String,
+    val displayName: String,
+    val email: String,
+    val lastUsedAt: Long = System.currentTimeMillis()
 )
 
 data class UserSettings(
@@ -166,7 +179,24 @@ data class UserSettings(
     val screenAgentTriggerOnVoice: Boolean = true,
     val openCodeEnabled: Boolean = false,
     val openCodeEndpoint: String = "https://api.opencode.ai/v1",
-    val openCodeApiKey: String = ""
+    val openCodeApiKey: String = "",
+    val uiScale: Float = 1.0f,
+    val executionTarget: String = "LOCAL_DEVICE",
+    val recentGoogleAccounts: List<RecentGoogleAccount> = emptyList(),
+    val hooksEnabled: Boolean = false,
+    val preToolHook: String = "",
+    val postToolHook: String = "",
+    val privacyLocalWorkspaceOnly: Boolean = true,
+    val privacyMaskLogs: Boolean = false,
+    val xpPoints: Int = 0,
+    val streakDays: Int = 1,
+    val lastActiveDate: String = "",
+    val completedQuests: Set<String> = emptySet(),
+    val archivedSessionIds: Set<Long> = emptySet(),
+    val wallpaperPath: String = "",
+    val wallpaperScrimAlpha: Float = 0.84f,
+    val workspaceMode: String = "CHAT",
+    val buffySessionId: Long = -1L
 ) {
     val totalTokens: Long
         get() = tokenPromptTotal + tokenCompletionTotal
@@ -265,6 +295,23 @@ class PreferencesRepository(private val context: Context) {
         val OPENCODE_ENABLED = booleanPreferencesKey("opencode_enabled")
         val OPENCODE_ENDPOINT = stringPreferencesKey("opencode_endpoint")
         val OPENCODE_API_KEY = stringPreferencesKey("opencode_api_key")
+        val UI_SCALE = stringPreferencesKey("ui_scale_factor")
+        val EXECUTION_TARGET = stringPreferencesKey("execution_target")
+        val RECENT_GOOGLE_ACCOUNTS = stringPreferencesKey("recent_google_accounts_json")
+        val HOOKS_ENABLED = booleanPreferencesKey("hooks_enabled")
+        val PRE_TOOL_HOOK = stringPreferencesKey("pre_tool_hook")
+        val POST_TOOL_HOOK = stringPreferencesKey("post_tool_hook")
+        val PRIVACY_LOCAL_WORKSPACE_ONLY = booleanPreferencesKey("privacy_local_workspace_only")
+        val PRIVACY_MASK_LOGS = booleanPreferencesKey("privacy_mask_logs")
+        val XP_POINTS = intPreferencesKey("rewards_xp_points")
+        val STREAK_DAYS = intPreferencesKey("rewards_streak_days")
+        val LAST_ACTIVE_DATE = stringPreferencesKey("rewards_last_active_date")
+        val COMPLETED_QUESTS = stringPreferencesKey("rewards_completed_quests_json")
+        val ARCHIVED_SESSION_IDS = stringPreferencesKey("archived_session_ids_json")
+        val WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")
+        val WALLPAPER_SCRIM = stringPreferencesKey("custom_wallpaper_scrim")
+        val WORKSPACE_MODE = stringPreferencesKey("workspace_mode_chat_code")
+        val BUFFY_SESSION_ID = longPreferencesKey("buffy_session_id")
 
         fun apiKeyFor(providerId: String) = stringPreferencesKey("api_key_$providerId")
     }
@@ -336,7 +383,26 @@ class PreferencesRepository(private val context: Context) {
             screenAgentTriggerOnVoice = prefs[Keys.SCREEN_AGENT_TRIGGER_VOICE] ?: true,
             openCodeEnabled = prefs[Keys.OPENCODE_ENABLED] ?: false,
             openCodeEndpoint = prefs[Keys.OPENCODE_ENDPOINT]?.takeIf { it.isNotBlank() } ?: "https://api.opencode.ai/v1",
-            openCodeApiKey = prefs[Keys.OPENCODE_API_KEY].orEmpty()
+            openCodeApiKey = prefs[Keys.OPENCODE_API_KEY].orEmpty(),
+            uiScale = (prefs[Keys.UI_SCALE]?.toFloatOrNull() ?: 1.0f).coerceIn(0.85f, 1.25f),
+            executionTarget = prefs[Keys.EXECUTION_TARGET]?.takeIf { it.isNotBlank() } ?: "LOCAL_DEVICE",
+            recentGoogleAccounts = parseRecentAccountsJson(prefs[Keys.RECENT_GOOGLE_ACCOUNTS]),
+            hooksEnabled = prefs[Keys.HOOKS_ENABLED] ?: false,
+            preToolHook = prefs[Keys.PRE_TOOL_HOOK].orEmpty(),
+            postToolHook = prefs[Keys.POST_TOOL_HOOK].orEmpty(),
+            privacyLocalWorkspaceOnly = prefs[Keys.PRIVACY_LOCAL_WORKSPACE_ONLY] ?: true,
+            privacyMaskLogs = prefs[Keys.PRIVACY_MASK_LOGS] ?: false,
+            xpPoints = (prefs[Keys.XP_POINTS] ?: 0).coerceAtLeast(0),
+            streakDays = (prefs[Keys.STREAK_DAYS] ?: 1).coerceAtLeast(1),
+            lastActiveDate = prefs[Keys.LAST_ACTIVE_DATE].orEmpty(),
+            completedQuests = (parseJsonStringList(prefs[Keys.COMPLETED_QUESTS]) ?: emptyList()).toSet(),
+            archivedSessionIds = (parseJsonStringList(prefs[Keys.ARCHIVED_SESSION_IDS]) ?: emptyList())
+                .mapNotNull { it.toLongOrNull() }
+                .toSet(),
+            wallpaperPath = prefs[Keys.WALLPAPER_PATH].orEmpty(),
+            wallpaperScrimAlpha = (prefs[Keys.WALLPAPER_SCRIM]?.toFloatOrNull() ?: 0.84f).coerceIn(0.45f, 0.96f),
+            workspaceMode = prefs[Keys.WORKSPACE_MODE]?.takeIf { it == "CODE" || it == "CHAT" } ?: "CHAT",
+            buffySessionId = prefs[Keys.BUFFY_SESSION_ID] ?: -1L
         )
     }
 
@@ -588,6 +654,14 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setMcpServerApproved(id: String, approved: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = parseMcpServersJson(prefs[Keys.MCP_SERVERS_JSON])
+            val updated = current.map { if (it.id == id) it.copy(approved = approved) else it }
+            prefs[Keys.MCP_SERVERS_JSON] = mcpServersToJsonString(updated)
+        }
+    }
+
     suspend fun saveGoogleWorkspaceSession(accessToken: String, email: String) {
         context.dataStore.edit {
             it[Keys.GOOGLE_WS_CONNECTED] = accessToken.isNotBlank()
@@ -659,6 +733,136 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setUiScale(scale: Float) {
+        context.dataStore.edit {
+            it[Keys.UI_SCALE] = scale.coerceIn(0.85f, 1.25f).toString()
+        }
+    }
+
+    suspend fun setExecutionTarget(target: String) {
+        context.dataStore.edit {
+            it[Keys.EXECUTION_TARGET] = target.trim().ifBlank { "LOCAL_DEVICE" }
+        }
+    }
+
+    suspend fun recordRecentGoogleAccount(uid: String, displayName: String, email: String) {
+        if (uid.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = parseRecentAccountsJson(prefs[Keys.RECENT_GOOGLE_ACCOUNTS])
+            val updated = (listOf(
+                RecentGoogleAccount(
+                    uid = uid,
+                    displayName = displayName.ifBlank { "CoreX User" },
+                    email = email.trim(),
+                    lastUsedAt = System.currentTimeMillis()
+                )
+            ) + current.filterNot { it.uid == uid || (email.isNotBlank() && it.email.equals(email, ignoreCase = true)) }).take(8)
+            prefs[Keys.RECENT_GOOGLE_ACCOUNTS] = recentAccountsToJsonString(updated)
+        }
+    }
+
+    suspend fun clearRecentGoogleAccounts() {
+        context.dataStore.edit { it[Keys.RECENT_GOOGLE_ACCOUNTS] = "[]" }
+    }
+
+    suspend fun setHooksConfig(enabled: Boolean, preToolHook: String, postToolHook: String) {
+        context.dataStore.edit {
+            it[Keys.HOOKS_ENABLED] = enabled
+            it[Keys.PRE_TOOL_HOOK] = preToolHook.trim()
+            it[Keys.POST_TOOL_HOOK] = postToolHook.trim()
+        }
+    }
+
+    suspend fun setPrivacyConfig(localWorkspaceOnly: Boolean, maskLogs: Boolean) {
+        context.dataStore.edit {
+            it[Keys.PRIVACY_LOCAL_WORKSPACE_ONLY] = localWorkspaceOnly
+            it[Keys.PRIVACY_MASK_LOGS] = maskLogs
+        }
+    }
+
+    suspend fun awardXp(delta: Int, questId: String? = null) {
+        if (delta <= 0 && questId.isNullOrBlank()) return
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+        val yesterday = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        context.dataStore.edit { prefs ->
+            val currentQuests = (parseJsonStringList(prefs[Keys.COMPLETED_QUESTS]) ?: emptyList()).toMutableSet()
+            var bonus = delta.coerceAtLeast(0)
+            if (!questId.isNullOrBlank() && currentQuests.add(questId)) {
+                prefs[Keys.COMPLETED_QUESTS] = JSONArray(currentQuests.toList()).toString()
+            } else if (!questId.isNullOrBlank()) {
+                bonus = 0
+            }
+            val currentXp = (prefs[Keys.XP_POINTS] ?: 0).coerceAtLeast(0)
+            prefs[Keys.XP_POINTS] = currentXp + bonus
+
+            val prevDate = prefs[Keys.LAST_ACTIVE_DATE].orEmpty()
+            val prevStreak = (prefs[Keys.STREAK_DAYS] ?: 1).coerceAtLeast(1)
+            when (prevDate) {
+                today -> Unit
+                yesterday -> {
+                    prefs[Keys.STREAK_DAYS] = prevStreak + 1
+                    prefs[Keys.LAST_ACTIVE_DATE] = today
+                }
+                else -> {
+                    prefs[Keys.STREAK_DAYS] = 1
+                    prefs[Keys.LAST_ACTIVE_DATE] = today
+                }
+            }
+        }
+    }
+
+    suspend fun toggleArchiveSession(sessionId: Long, archive: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = (parseJsonStringList(prefs[Keys.ARCHIVED_SESSION_IDS]) ?: emptyList()).toMutableSet()
+            if (archive) current.add(sessionId.toString()) else current.remove(sessionId.toString())
+            prefs[Keys.ARCHIVED_SESSION_IDS] = JSONArray(current.toList()).toString()
+        }
+    }
+
+    suspend fun setWallpaperConfig(path: String, scrimAlpha: Float = 0.84f) {
+        context.dataStore.edit {
+            it[Keys.WALLPAPER_PATH] = path
+            it[Keys.WALLPAPER_SCRIM] = scrimAlpha.coerceIn(0.45f, 0.96f).toString()
+        }
+    }
+
+    suspend fun setWorkspaceMode(mode: String) {
+        val safe = if (mode.equals("CODE", ignoreCase = true)) "CODE" else "CHAT"
+        context.dataStore.edit { it[Keys.WORKSPACE_MODE] = safe }
+    }
+
+    suspend fun setBuffySessionId(sessionId: Long) {
+        context.dataStore.edit { it[Keys.BUFFY_SESSION_ID] = sessionId }
+    }
+
+    suspend fun exportThemeJson(): String {
+        val s = currentSettingsSnapshot()
+        return JSONObject().apply {
+            put("theme", s.theme.name)
+            put("accentStyle", s.accentStyle.name)
+            put("uiScale", s.uiScale.toDouble())
+            put("scrimAlpha", s.wallpaperScrimAlpha.toDouble())
+        }.toString(2)
+    }
+
+    suspend fun importThemeJson(rawJson: String): Result<String> = runCatching {
+        val obj = JSONObject(rawJson.trim())
+        val themeName = obj.optString("theme")
+        val accentName = obj.optString("accentStyle")
+        val scale = obj.optDouble("uiScale", 1.0).toFloat().coerceIn(0.85f, 1.25f)
+        val scrim = obj.optDouble("scrimAlpha", 0.84).toFloat().coerceIn(0.45f, 0.96f)
+        val theme = ThemePreference.fromName(themeName)
+        val accent = AccentStyle.fromName(accentName)
+        context.dataStore.edit {
+            it[Keys.THEME] = theme.name
+            it[Keys.ACCENT_STYLE] = accent.name
+            it[Keys.UI_SCALE] = scale.toString()
+            it[Keys.WALLPAPER_SCRIM] = scrim.toString()
+        }
+        "${accent.label} · ${theme.labelUz} (${scale}x)"
+    }
+
     private fun parseWebhooksJson(raw: String?): List<WebhookConfig> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
@@ -700,7 +904,8 @@ class PreferencesRepository(private val context: Context) {
                     id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                     name = obj.optString("name"),
                     url = obj.optString("url"),
-                    apiKey = obj.optString("apiKey")
+                    apiKey = obj.optString("apiKey"),
+                    approved = obj.optBoolean("approved", true)
                 )
             }.filter { it.url.isNotBlank() && it.name.isNotBlank() }
         } catch (_: Exception) {
@@ -716,6 +921,38 @@ class PreferencesRepository(private val context: Context) {
                 put("name", s.name)
                 put("url", s.url)
                 put("apiKey", s.apiKey)
+                put("approved", s.approved)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseRecentAccountsJson(raw: String?): List<RecentGoogleAccount> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                RecentGoogleAccount(
+                    uid = obj.optString("uid"),
+                    displayName = obj.optString("displayName"),
+                    email = obj.optString("email"),
+                    lastUsedAt = obj.optLong("lastUsedAt", 0L)
+                )
+            }.filter { it.uid.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun recentAccountsToJsonString(list: List<RecentGoogleAccount>): String {
+        val arr = JSONArray()
+        list.forEach { acc ->
+            arr.put(JSONObject().apply {
+                put("uid", acc.uid)
+                put("displayName", acc.displayName)
+                put("email", acc.email)
+                put("lastUsedAt", acc.lastUsedAt)
             })
         }
         return arr.toString()

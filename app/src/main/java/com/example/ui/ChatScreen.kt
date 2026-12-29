@@ -53,6 +53,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
@@ -67,12 +69,14 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Token
@@ -81,6 +85,7 @@ import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -161,7 +166,18 @@ import com.example.ui.components.RemindersSheet
 import com.example.ui.components.RenameSessionDialog
 import com.example.ui.components.ScreenAgentSheet
 import com.example.ui.components.SettingsSheet
+import com.example.ai.ExecutionTarget
+import com.example.ui.components.FreebuffApproveCard
+import com.example.ui.components.FreebuffComposerMetaBar
+import com.example.ui.components.FreebuffGoalBanner
+import com.example.ui.components.FreebuffLiveHubSheet
+import com.example.ui.components.FreebuffMentionMenu
+import com.example.ui.components.FreebuffQueueBar
+import com.example.ui.components.FreebuffSlashMenu
+import com.example.ui.components.FreebuffStudioSheet
 import com.example.ui.components.TerminalScreen
+import com.example.ui.components.WorkspaceInspectorContent
+import com.example.ui.components.WorkspaceInspectorSheet
 import com.example.ui.theme.CoreXBrandTokens
 import kotlinx.coroutines.launch
 import java.io.File
@@ -227,11 +243,21 @@ fun ChatScreen(
         }
     }
 
-    val documentPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            viewModel.attachDocumentUri(uri)
+            viewModel.setWallpaperUri(uri) { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            }
+        }
+    }
+
+    val documentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.attachDocumentUris(uris)
         }
     }
 
@@ -503,6 +529,29 @@ fun ChatScreen(
                 showTerminalScreen = true
                 if (closeDrawerOnAction) scope.launch { drawerState.close() }
             },
+            onOpenBuffy = {
+                viewModel.openBuffyThread()
+                if (closeDrawerOnAction) scope.launch { drawerState.close() }
+            },
+            onOpenDesignCanvas = {
+                viewModel.openStudioSheet(0)
+                if (closeDrawerOnAction) scope.launch { drawerState.close() }
+            },
+            onOpenWhiteboard = {
+                viewModel.openStudioSheet(1)
+                if (closeDrawerOnAction) scope.launch { drawerState.close() }
+            },
+            onOpenRewards = {
+                viewModel.openStudioSheet(2)
+                if (closeDrawerOnAction) scope.launch { drawerState.close() }
+            },
+            onOpenLiveHub = {
+                viewModel.openLiveHub(0)
+                if (closeDrawerOnAction) scope.launch { drawerState.close() }
+            },
+            onToggleArchiveSession = viewModel::toggleArchiveSession,
+            archivedSessionIds = uiState.settings.archivedSessionIds,
+            xpPoints = uiState.settings.xpPoints,
             activeModelSummary = uiState.settings.selectedModel,
             remindersCount = uiState.reminders.count { !it.isCompleted },
             connectorsCount = uiState.settings.activeConnectorsCount(),
@@ -572,6 +621,7 @@ fun ChatScreen(
                 },
                 onClearPendingImage = viewModel::clearPendingImage,
                 onClearPendingAttachment = viewModel::clearPendingAttachment,
+                onRemovePendingAttachment = viewModel::removePendingAttachment,
                 onMicClick = {
                     if (uiState.voiceState.isListening) {
                         viewModel.stopVoiceInput()
@@ -605,7 +655,22 @@ fun ChatScreen(
                 onSaveMediaFile = saveMediaFile,
                 onOpenMediaFile = openMediaFile,
                 onShareMediaFile = shareMediaFile,
-                onStopAutoWatch = { viewModel.setScreenAgentAutoWatch(false) }
+                onStopAutoWatch = { viewModel.setScreenAgentAutoWatch(false) },
+                onToggleWorkspace = { viewModel.toggleWorkspaceInspector(!uiState.showWorkspaceInspector) },
+                onPickExecutionTarget = viewModel::setExecutionTarget,
+                onClearActiveGoal = viewModel::clearActiveGoal,
+                onClearActiveSubagentMode = viewModel::clearActiveSubagentMode,
+                onSendQueuedNow = viewModel::sendQueuedNow,
+                onMoveQueuedUp = viewModel::moveQueuedMessageUp,
+                onRemoveQueued = viewModel::removeQueuedMessage,
+                onClearQueue = viewModel::clearQueue,
+                onRunSlashCommand = viewModel::runSlashCommand,
+                onOpenLiveHub = { viewModel.openLiveHub(0) },
+                onApproveAction = viewModel::approvePendingAction,
+                onRejectAction = viewModel::rejectPendingAction,
+                onSetWorkspaceMode = viewModel::setWorkspaceMode,
+                onOpenBuffy = viewModel::openBuffyThread,
+                onOpenDesignCanvas = { viewModel.openStudioSheet(0) }
             )
         }
 
@@ -641,6 +706,32 @@ fun ChatScreen(
                             onClose = viewModel::closeArtifact
                         )
                     }
+                } else if (uiState.showWorkspaceInspector) {
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    WorkspaceInspectorContent(
+                        files = uiState.workspaceFiles,
+                        agentsMdContent = uiState.agentsMdContent,
+                        artifacts = uiState.artifactsById.values.toList(),
+                        initialTab = uiState.workspaceInspectorInitialTab,
+                        customSkills = uiState.customSkills,
+                        checkpoints = uiState.checkpoints,
+                        diffEntries = uiState.diffEntries,
+                        onRefresh = viewModel::refreshWorkspaceState,
+                        onCreateFile = viewModel::createWorkspaceFile,
+                        onDeleteFile = viewModel::deleteWorkspaceFile,
+                        onSaveAgentsMd = viewModel::saveAgentsMd,
+                        onInitAgentsMd = viewModel::initAgentsMd,
+                        onSaveCustomSkill = viewModel::saveCustomSkill,
+                        onDeleteCustomSkill = viewModel::deleteCustomSkill,
+                        onCreateCheckpoint = viewModel::createCheckpoint,
+                        onRestoreCheckpoint = viewModel::restoreCheckpoint,
+                        onInsertIntoComposer = viewModel::insertIntoComposer,
+                        onOpenArtifact = viewModel::openArtifact,
+                        onClose = { viewModel.toggleWorkspaceInspector(false) },
+                        modifier = Modifier
+                            .width(360.dp)
+                            .fillMaxHeight()
+                    )
                 }
             }
         } else {
@@ -677,6 +768,28 @@ fun ChatScreen(
                         )
                     }
                 }
+            } else if (uiState.showWorkspaceInspector) {
+                WorkspaceInspectorSheet(
+                    files = uiState.workspaceFiles,
+                    agentsMdContent = uiState.agentsMdContent,
+                    artifacts = uiState.artifactsById.values.toList(),
+                    initialTab = uiState.workspaceInspectorInitialTab,
+                    customSkills = uiState.customSkills,
+                    checkpoints = uiState.checkpoints,
+                    diffEntries = uiState.diffEntries,
+                    onRefresh = viewModel::refreshWorkspaceState,
+                    onCreateFile = viewModel::createWorkspaceFile,
+                    onDeleteFile = viewModel::deleteWorkspaceFile,
+                    onSaveAgentsMd = viewModel::saveAgentsMd,
+                    onInitAgentsMd = viewModel::initAgentsMd,
+                    onSaveCustomSkill = viewModel::saveCustomSkill,
+                    onDeleteCustomSkill = viewModel::deleteCustomSkill,
+                    onCreateCheckpoint = viewModel::createCheckpoint,
+                    onRestoreCheckpoint = viewModel::restoreCheckpoint,
+                    onInsertIntoComposer = viewModel::insertIntoComposer,
+                    onOpenArtifact = viewModel::openArtifact,
+                    onDismiss = { viewModel.toggleWorkspaceInspector(false) }
+                )
             }
         }
     }
@@ -721,6 +834,7 @@ fun ChatScreen(
             isBriefingLoading = uiState.isBriefingLoading,
             onThemeChanged = viewModel::setTheme,
             onAccentStyleChanged = viewModel::setAccentStyle,
+            onUiScaleChanged = viewModel::setUiScale,
             onAutoSpeakChanged = viewModel::setAutoSpeak,
             onSpeedChanged = viewModel::setSpeedPreference,
             onLanguageChanged = viewModel::setAppLanguage,
@@ -772,6 +886,38 @@ fun ChatScreen(
             isCloudSyncing = uiState.isCloudSyncing,
             cloudSyncStatusMessage = uiState.cloudSyncStatusMessage,
             onSyncCloudNow = viewModel::syncAllLocalToCloud,
+            onSwitchGoogleAccount = {
+                viewModel.switchGoogleAccountInteractive(context) { msg ->
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                }
+            },
+            onClearRecentAccounts = {
+                viewModel.clearRecentGoogleAccounts()
+                scope.launch { snackbarHostState.showSnackbar("Oldingi hisoblar ro'yxati tozalandi") }
+            },
+            onSaveHooksConfig = { enabled, pre, post ->
+                viewModel.saveHooksConfig(enabled, pre, post)
+                scope.launch { snackbarHostState.showSnackbar("Hooks sozlamalari saqlandi") }
+            },
+            onSavePrivacyConfig = viewModel::savePrivacyConfig,
+            onPickWallpaper = {
+                wallpaperPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onClearWallpaper = {
+                viewModel.clearWallpaper()
+                scope.launch { snackbarHostState.showSnackbar("Orqa fon rasmi olib tashlandi") }
+            },
+            onWallpaperScrimChanged = viewModel::setWallpaperScrim,
+            onImportThemeJson = { raw ->
+                viewModel.importThemeJson(raw) { msg ->
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                }
+            },
+            onExportThemeJson = {
+                viewModel.exportThemeJson { json -> copyToClipboard(json) }
+            },
             onSignOut = { viewModel.signOut(context) },
             onDismiss = { showSettingsSheet = false }
         )
@@ -797,6 +943,8 @@ fun ChatScreen(
             onRemoveWebhook = viewModel::removeWebhook,
             onAddMcpServer = viewModel::addMcpServer,
             onTestMcpServer = viewModel::testMcpServer,
+            onToggleMcpApproved = viewModel::toggleMcpServerApproved,
+            onImportAgentsMcpJson = viewModel::importAgentsMcpJson,
             onRemoveMcpServer = viewModel::removeMcpServer,
             onSaveInstagram = viewModel::saveInstagramConfig,
             onVerifyInstagram = viewModel::verifyInstagramProfile,
@@ -938,6 +1086,29 @@ fun ChatScreen(
         )
     }
 
+    if (uiState.showLiveHub) {
+        FreebuffLiveHubSheet(
+            initialTab = uiState.liveHubInitialTab,
+            initialUrl = uiState.liveHubInitialUrl,
+            initialQuery = uiState.liveHubInitialQuery,
+            onSendToComposer = { text -> viewModel.insertIntoComposer(text) },
+            onOpenConnectors = { showConnectorsSheet = true },
+            onDismiss = viewModel::closeLiveHub
+        )
+    }
+
+    if (uiState.showStudioSheet) {
+        FreebuffStudioSheet(
+            initialTab = uiState.studioInitialTab,
+            initialPrompt = uiState.studioInitialPrompt,
+            settings = uiState.settings,
+            onSendToComposer = { text -> viewModel.insertIntoComposer(text) },
+            onApplyAccentStyle = viewModel::setAccentStyle,
+            onAwardQuest = viewModel::awardXpQuest,
+            onDismiss = viewModel::closeStudioSheet
+        )
+    }
+
     if (showCreateProjectDialog) {
         CreateProjectDialog(
             onConfirm = viewModel::createProject,
@@ -988,6 +1159,7 @@ private fun ChatScaffoldBody(
     onPickDocument: () -> Unit,
     onClearPendingImage: () -> Unit,
     onClearPendingAttachment: () -> Unit,
+    onRemovePendingAttachment: (String) -> Unit = {},
     onMicClick: () -> Unit,
     onStopSpeaking: () -> Unit,
     onSendClick: () -> Unit,
@@ -1007,7 +1179,22 @@ private fun ChatScaffoldBody(
     onSaveMediaFile: (path: String, name: String, mimeType: String) -> Unit,
     onOpenMediaFile: (path: String, mimeType: String) -> Unit,
     onShareMediaFile: (path: String, name: String, mimeType: String) -> Unit,
-    onStopAutoWatch: () -> Unit
+    onStopAutoWatch: () -> Unit,
+    onToggleWorkspace: () -> Unit,
+    onPickExecutionTarget: (ExecutionTarget) -> Unit,
+    onClearActiveGoal: () -> Unit,
+    onClearActiveSubagentMode: () -> Unit,
+    onSendQueuedNow: (String) -> Unit,
+    onMoveQueuedUp: (String) -> Unit,
+    onRemoveQueued: (String) -> Unit,
+    onClearQueue: () -> Unit,
+    onRunSlashCommand: (String) -> Unit,
+    onOpenLiveHub: () -> Unit = {},
+    onApproveAction: () -> Unit = {},
+    onRejectAction: () -> Unit = {},
+    onSetWorkspaceMode: (String) -> Unit = {},
+    onOpenBuffy: () -> Unit = {},
+    onOpenDesignCanvas: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val showBottomBar = uiState.activeTab == MainTab.AGENT_ROOM || uiState.messages.isEmpty()
@@ -1092,6 +1279,34 @@ private fun ChatScaffoldBody(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+                    IconButton(
+                        onClick = onOpenLiveHub,
+                        modifier = Modifier.testTag("top_live_hub_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = "Jonli Brauzer va Hub",
+                            tint = if (uiState.showLiveHub) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleWorkspace,
+                        modifier = Modifier.testTag("top_workspace_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = "Workspace Inspector",
+                            tint = if (uiState.showWorkspaceInspector) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
                     }
                     IconButton(
                         onClick = onNewChat,
@@ -1190,6 +1405,41 @@ private fun ChatScaffoldBody(
                         .widthIn(max = 760.dp)
                 )
             } else {
+                // Compact Freebuff Mobile Mode Switcher (Chat | Code | Buffy | Design)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 760.dp)
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = uiState.settings.workspaceMode == "CHAT",
+                        onClick = { onSetWorkspaceMode("CHAT") },
+                        label = { Text("Chat") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("mode_switch_chat")
+                    )
+                    FilterChip(
+                        selected = uiState.settings.workspaceMode == "CODE",
+                        onClick = { onSetWorkspaceMode("CODE") },
+                        label = { Text("Code") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("mode_switch_code")
+                    )
+                    FilterChip(
+                        selected = uiState.activeSessionId == uiState.settings.buffySessionId && uiState.settings.buffySessionId > 0L,
+                        onClick = onOpenBuffy,
+                        label = { Text("Buffy") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("mode_chip_buffy")
+                    )
+                    FilterChip(
+                        selected = uiState.showStudioSheet && uiState.studioInitialTab == 0,
+                        onClick = onOpenDesignCanvas,
+                        label = { Text("Design") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("mode_chip_design")
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -1197,6 +1447,22 @@ private fun ChatScaffoldBody(
                         .widthIn(max = 760.dp),
                     contentAlignment = Alignment.TopCenter
                 ) {
+                    if (uiState.settings.wallpaperPath.isNotBlank()) {
+                        val wallpaperFile = remember(uiState.settings.wallpaperPath) { File(uiState.settings.wallpaperPath) }
+                        if (wallpaperFile.exists()) {
+                            AsyncImage(
+                                model = wallpaperFile,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = uiState.settings.wallpaperScrimAlpha))
+                            )
+                        }
+                    }
                     if (uiState.messages.isEmpty() && uiState.generationState == GenerationUiState.Idle) {
                         EmptyWelcomeView(
                             activeProject = uiState.activeProject,
@@ -1285,30 +1551,105 @@ private fun ChatScaffoldBody(
                     )
                 }
 
-                ChatComposer(
-                    text = uiState.composerText,
-                    pendingImagePath = uiState.pendingImagePath,
-                    pendingAttachment = uiState.pendingAttachment,
-                    isGenerating = uiState.generationState is GenerationUiState.Thinking ||
-                        uiState.generationState is GenerationUiState.Streaming,
-                    isListening = uiState.voiceState.isListening,
-                    partialTranscript = uiState.voiceState.partialTranscript,
-                    onTextChanged = onComposerTextChanged,
-                    onPickImage = onPickImage,
-                    onTakePhoto = onTakePhoto,
-                    onPickDocument = onPickDocument,
-                    onOpenMediaStudio = onOpenMediaStudio,
-                    onClearPendingImage = onClearPendingImage,
-                    onClearPendingAttachment = onClearPendingAttachment,
-                    onMicClick = onMicClick,
-                    onLiveVoiceClick = onOpenLiveVoice,
-                    onSendClick = onSendClick,
-                    onStopGeneration = onStopGeneration,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 760.dp)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                )
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FreebuffGoalBanner(
+                        goalText = uiState.activeGoal,
+                        onClear = onClearActiveGoal
+                    )
+
+                    FreebuffQueueBar(
+                        queue = uiState.queuedMessages,
+                        onSendNow = onSendQueuedNow,
+                        onMoveUp = onMoveQueuedUp,
+                        onRemove = onRemoveQueued,
+                        onClear = onClearQueue
+                    )
+
+                    val slashQuery = if (uiState.composerText.startsWith("/") && !uiState.composerText.contains(" ")) {
+                        uiState.composerText
+                    } else null
+                    if (slashQuery != null) {
+                        FreebuffSlashMenu(
+                            query = slashQuery,
+                            onSelect = { spec ->
+                                if (spec.insertsArg) {
+                                    onComposerTextChanged("${spec.command} ")
+                                } else {
+                                    onRunSlashCommand(spec.command)
+                                }
+                            },
+                            onDismiss = { onComposerTextChanged("") }
+                        )
+                    } else {
+                        val lastToken = uiState.composerText.substringAfterLast(' ', uiState.composerText)
+                        if (lastToken.startsWith("@") && !lastToken.contains("\n")) {
+                            FreebuffMentionMenu(
+                                query = lastToken.removePrefix("@"),
+                                workspaceFiles = uiState.workspaceFiles,
+                                artifacts = uiState.artifactsById.values.toList(),
+                                onSelect = { item ->
+                                    val prefix = uiState.composerText.dropLast(lastToken.length)
+                                    onComposerTextChanged(prefix + item.insertText)
+                                },
+                                onDismiss = {
+                                    val prefix = uiState.composerText.dropLast(lastToken.length)
+                                    onComposerTextChanged(prefix)
+                                }
+                            )
+                        }
+                    }
+
+                    val pendingApproval = uiState.pendingApproval
+                    if (pendingApproval != null) {
+                        FreebuffApproveCard(
+                            action = pendingApproval,
+                            onApprove = onApproveAction,
+                            onReject = onRejectAction
+                        )
+                    }
+
+                    ChatComposer(
+                        text = uiState.composerText,
+                        pendingImagePath = uiState.pendingImagePath,
+                        pendingAttachment = uiState.pendingAttachment,
+                        pendingAttachments = uiState.pendingAttachments,
+                        isGenerating = uiState.generationState is GenerationUiState.Thinking ||
+                            uiState.generationState is GenerationUiState.Streaming,
+                        isListening = uiState.voiceState.isListening,
+                        partialTranscript = uiState.voiceState.partialTranscript,
+                        onTextChanged = onComposerTextChanged,
+                        onPickImage = onPickImage,
+                        onTakePhoto = onTakePhoto,
+                        onPickDocument = onPickDocument,
+                        onOpenMediaStudio = onOpenMediaStudio,
+                        onClearPendingImage = onClearPendingImage,
+                        onClearPendingAttachment = onClearPendingAttachment,
+                        onRemovePendingAttachment = onRemovePendingAttachment,
+                        onMicClick = onMicClick,
+                        onLiveVoiceClick = onOpenLiveVoice,
+                        onSendClick = onSendClick,
+                        onStopGeneration = onStopGeneration,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    FreebuffComposerMetaBar(
+                        modelLabel = uiState.settings.selectedModel,
+                        executionTarget = ExecutionTarget.fromName(uiState.settings.executionTarget),
+                        activeModeLabel = uiState.activeSubagentMode,
+                        workspaceFileCount = uiState.workspaceFiles.size,
+                        onPickModel = onOpenProviders,
+                        onPickTarget = onPickExecutionTarget,
+                        onOpenWorkspace = onToggleWorkspace,
+                        onClearMode = onClearActiveSubagentMode,
+                        onOpenLiveHub = onOpenLiveHub
+                    )
+                }
             }
         }
     }
@@ -1605,6 +1946,7 @@ private fun ChatComposer(
     text: String,
     pendingImagePath: String?,
     pendingAttachment: ChatRepository.SavedAttachment?,
+    pendingAttachments: List<ChatRepository.SavedAttachment> = emptyList(),
     isGenerating: Boolean,
     isListening: Boolean,
     partialTranscript: String,
@@ -1615,6 +1957,7 @@ private fun ChatComposer(
     onOpenMediaStudio: () -> Unit,
     onClearPendingImage: () -> Unit,
     onClearPendingAttachment: () -> Unit,
+    onRemovePendingAttachment: (String) -> Unit = {},
     onMicClick: () -> Unit,
     onLiveVoiceClick: () -> Unit,
     onSendClick: () -> Unit,
@@ -1732,40 +2075,72 @@ private fun ChatComposer(
                 }
             }
 
-            if (pendingAttachment != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            val allPending = pendingAttachments.ifEmpty { listOfNotNull(pendingAttachment) }
+            if (allPending.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 10.dp, end = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Description,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = pendingAttachment.displayName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 220.dp)
-                        )
-                        IconButton(
-                            onClick = onClearPendingAttachment,
-                            modifier = Modifier.testTag("clear_attached_file")
+                    if (allPending.size > 1) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Faylni olib tashlash",
-                                modifier = Modifier.size(16.dp)
+                            Text(
+                                text = "${allPending.size}/9",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
+                        }
+                    }
+                    allPending.forEach { file ->
+                        val sizeLabel = when {
+                            file.sizeBytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", file.sizeBytes / (1024f * 1024f))
+                            file.sizeBytes > 0L -> "${(file.sizeBytes / 1024L).coerceAtLeast(1L)} KB"
+                            else -> ""
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 10.dp, end = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (sizeLabel.isNotBlank()) "${file.displayName} · $sizeLabel" else file.displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 180.dp)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (allPending.size <= 1) onClearPendingAttachment()
+                                        else onRemovePendingAttachment(file.path)
+                                    },
+                                    modifier = Modifier.testTag("clear_attached_file")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Faylni olib tashlash",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1794,7 +2169,7 @@ private fun ChatComposer(
                     onValueChange = onTextChanged,
                     placeholder = {
                         Text(
-                            text = "CoreX'ga yozing...",
+                            text = "Yozing... (/, @, !cmd)",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1830,6 +2205,27 @@ private fun ChatComposer(
                 }
 
                 if (isGenerating) {
+                    if (canSend) {
+                        IconButton(
+                            onClick = onSendClick,
+                            modifier = Modifier.testTag("queue_send_button")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = "Navbatga qo'shish",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
                     IconButton(
                         onClick = onStopGeneration,
                         modifier = Modifier.testTag("stop_generation_button")

@@ -35,11 +35,17 @@ import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -96,6 +102,14 @@ fun DrawerSidebarContent(
     onOpenReminders: () -> Unit = {},
     onOpenLiveVoice: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
+    onOpenBuffy: () -> Unit = {},
+    onOpenDesignCanvas: () -> Unit = {},
+    onOpenWhiteboard: () -> Unit = {},
+    onOpenRewards: () -> Unit = {},
+    onOpenLiveHub: () -> Unit = {},
+    onToggleArchiveSession: (Long, Boolean) -> Unit = { _, _ -> },
+    archivedSessionIds: Set<Long> = emptySet(),
+    xpPoints: Int = 0,
     activeModelSummary: String = "",
     remindersCount: Int = 0,
     connectorsCount: Int = 0,
@@ -108,6 +122,13 @@ fun DrawerSidebarContent(
 ) {
     var searchVisible by remember { mutableStateOf(searchQuery.isNotBlank()) }
     var toolsExpanded by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
+    val activeSessions = remember(sessions, archivedSessionIds) {
+        sessions.filterNot { archivedSessionIds.contains(it.id) }
+    }
+    val archivedSessions = remember(sessions, archivedSessionIds) {
+        sessions.filter { archivedSessionIds.contains(it.id) }
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -190,6 +211,46 @@ fun DrawerSidebarContent(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            // Pinned Buffy (single continuous thread at top of sidebar)
+            Surface(
+                onClick = onOpenBuffy,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(bottom = 6.dp)
+                    .testTag("drawer_buffy_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Buffy",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Yagona uzluksiz yordamchi suhbat",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
             // Primary borderless menu items (Gemini / Claude clean rows)
             SidebarActionRow(
                 icon = Icons.Outlined.AutoAwesome,
@@ -239,6 +300,30 @@ fun DrawerSidebarContent(
             AnimatedVisibility(visible = toolsExpanded) {
                 Column {
                     SidebarActionRow(
+                        icon = Icons.Rounded.Palette,
+                        label = "Design Canvas",
+                        testTag = "drawer_design_canvas_button",
+                        onClick = onOpenDesignCanvas
+                    )
+                    SidebarActionRow(
+                        icon = Icons.Rounded.Draw,
+                        label = "Whiteboard",
+                        testTag = "drawer_whiteboard_button",
+                        onClick = onOpenWhiteboard
+                    )
+                    SidebarActionRow(
+                        icon = Icons.Rounded.Public,
+                        label = "Live Hub (Brauzer & Sayt)",
+                        testTag = "drawer_live_hub_button",
+                        onClick = onOpenLiveHub
+                    )
+                    SidebarActionRow(
+                        icon = Icons.Rounded.EmojiEvents,
+                        label = "Rewards ($xpPoints XP)",
+                        testTag = "drawer_rewards_button",
+                        onClick = onOpenRewards
+                    )
+                    SidebarActionRow(
                         icon = Icons.Outlined.Psychology,
                         label = "Doimiy xotira ($memoryCount)",
                         testTag = "drawer_memory_button",
@@ -276,7 +361,7 @@ fun DrawerSidebarContent(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = if (toolsExpanded) "Xotira va ekran agenti ▴" else "Xotira va ekran agenti ▾",
+                        text = if (toolsExpanded) "More: Design, Whiteboard, XP ▴" else "More: Design, Whiteboard, XP ▾",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -364,18 +449,20 @@ fun DrawerSidebarContent(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (sessions.isEmpty()) {
+                val visibleList = if (showArchived) archivedSessions else activeSessions
+                if (visibleList.isEmpty()) {
                     item {
                         Text(
-                            text = stringResource(R.string.empty_history),
+                            text = if (showArchived) "Arxivlangan chatlar yo'q" else stringResource(R.string.empty_history),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp, horizontal = 12.dp)
                         )
                     }
                 } else {
-                    items(sessions, key = { it.id }) { session ->
+                    items(visibleList, key = { it.id }) { session ->
                         val active = session.id == activeSessionId
+                        val isArchived = archivedSessionIds.contains(session.id)
                         var menuExpanded by remember { mutableStateOf(false) }
 
                         Surface(
@@ -437,6 +524,20 @@ fun DrawerSidebarContent(
                                             modifier = Modifier.testTag("rename_session_${session.id}")
                                         )
                                         DropdownMenuItem(
+                                            text = { Text(if (isArchived) "Arxivdan chiqarish" else "Arxivlash") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = if (isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            onClick = {
+                                                menuExpanded = false
+                                                onToggleArchiveSession(session.id, !isArchived)
+                                            },
+                                            modifier = Modifier.testTag("archive_session_${session.id}")
+                                        )
+                                        DropdownMenuItem(
                                             text = {
                                                 Text(
                                                     text = "O'chirish",
@@ -458,6 +559,37 @@ fun DrawerSidebarContent(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                if (archivedSessions.isNotEmpty() || showArchived) {
+                    item {
+                        Surface(
+                            onClick = { showArchived = !showArchived },
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("drawer_archived_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (showArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (showArchived) "Faol suhbatlarga qaytish" else "Arxivlangan (${archivedSessions.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

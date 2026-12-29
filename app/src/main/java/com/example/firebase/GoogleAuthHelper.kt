@@ -264,6 +264,68 @@ fun onGoogleSignInClicked(
     }
 }
 
+fun switchGoogleAccount(
+    context: Context,
+    credentialManager: CredentialManager,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope,
+    onAuthCancelled: () -> Unit = {}
+) {
+    if (!isFirebaseConfigured(context)) {
+        onAuthError("Firebase sozlanmagan (google-services.json yo'q).")
+        return
+    }
+    val activity = context.findActivity() ?: run {
+        onAuthError("Activity konteksti topilmadi.")
+        return
+    }
+    val clientId = resolveDefaultWebClientId(context) ?: run {
+        onAuthError("Google Sign-In sozlamasi topilmadi (default_web_client_id).")
+        return
+    }
+
+    scope.launch {
+        try {
+            // Clear previous auto-select credential state so the full account picker lists all accounts on device.
+            runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
+            val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(signInOption)
+                .build()
+            val cred = credentialManager.getCredential(activity, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                val result = Firebase.auth
+                    .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                    .await()
+                if (result.user != null) {
+                    onAuthSuccess()
+                } else {
+                    onAuthError("Yangi Google hisobiga kirib bo'lmadi.")
+                }
+            } else {
+                onAuthError("Kutilmagan hisob ma'lumoti turi: ${cred.type}")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            if (isLikelyConfigCancellation(e)) {
+                val sha1 = getCurrentApkSha1(context)
+                onAuthError(
+                    "Google hisob almashtirish bekor qilindi:\n${e.message.orEmpty()}" +
+                        (sha1?.let { "\nSHA-1: $it" } ?: "")
+                )
+            } else {
+                onAuthCancelled()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Google account switch failed", e)
+            onAuthError(formatCredentialError(context, e))
+        }
+    }
+}
+
 fun signOutFromFirebase(
     credentialManager: CredentialManager,
     scope: CoroutineScope,

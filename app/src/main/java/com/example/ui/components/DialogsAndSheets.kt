@@ -75,6 +75,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -482,6 +483,7 @@ fun SettingsSheet(
     isBriefingLoading: Boolean = false,
     onThemeChanged: (ThemePreference) -> Unit,
     onAccentStyleChanged: (AccentStyle) -> Unit = {},
+    onUiScaleChanged: (Float) -> Unit = {},
     onAutoSpeakChanged: (Boolean) -> Unit,
     onSpeedChanged: (SpeedPreference) -> Unit,
     onLanguageChanged: (AppLanguage) -> Unit = {},
@@ -503,10 +505,24 @@ fun SettingsSheet(
     isCloudSyncing: Boolean = false,
     cloudSyncStatusMessage: String? = null,
     onSyncCloudNow: () -> Unit = {},
+    onSwitchGoogleAccount: () -> Unit = {},
+    onClearRecentAccounts: () -> Unit = {},
+    onSaveHooksConfig: (enabled: Boolean, preTool: String, postTool: String) -> Unit = { _, _, _ -> },
+    onSavePrivacyConfig: (localWorkspaceOnly: Boolean, maskLogs: Boolean) -> Unit = { _, _ -> },
+    onPickWallpaper: () -> Unit = {},
+    onClearWallpaper: () -> Unit = {},
+    onWallpaperScrimChanged: (Float) -> Unit = {},
+    onImportThemeJson: (String) -> Unit = {},
+    onExportThemeJson: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var tavilyInput by remember(settings.tavilyApiKey) { mutableStateOf(settings.tavilyApiKey) }
+    var hooksEnabledDraft by remember(settings.hooksEnabled) { mutableStateOf(settings.hooksEnabled) }
+    var preHookDraft by remember(settings.preToolHook) { mutableStateOf(settings.preToolHook) }
+    var postHookDraft by remember(settings.postToolHook) { mutableStateOf(settings.postToolHook) }
+    var showImportThemeDialog by remember { mutableStateOf(false) }
+    var importThemeText by remember { mutableStateOf("") }
     var expandedSection by remember { mutableStateOf<String?>(null) }
 
     val toggleSection: (String) -> Unit = { key ->
@@ -620,6 +636,94 @@ fun SettingsSheet(
                                 Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text("Chiqish")
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                onDismiss()
+                                onSwitchGoogleAccount()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_switch_google_account_button")
+                        ) {
+                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Google hisobni almashtirish")
+                        }
+
+                        if (settings.recentGoogleAccounts.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Oldingi Google hisoblar (${settings.recentGoogleAccounts.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(
+                                        onClick = onClearRecentAccounts,
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Tozalash", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                settings.recentGoogleAccounts.forEach { acc ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = acc.displayName,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = acc.email.ifBlank { acc.uid.take(10) },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (acc.email.equals(accountEmail, ignoreCase = true) && accountEmail.isNotBlank()) {
+                                                Text(
+                                                    text = "Faol",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            } else {
+                                                TextButton(
+                                                    onClick = {
+                                                        onDismiss()
+                                                        onSwitchGoogleAccount()
+                                                    },
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Text("Tanlash")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -780,16 +884,137 @@ fun SettingsSheet(
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
                         ) {
                             AccentStyle.entries.forEach { style ->
+                                val unlocked = settings.xpPoints >= style.unlockXp
                                 FilterChip(
                                     selected = settings.accentStyle == style,
+                                    enabled = unlocked,
                                     onClick = { onAccentStyleChanged(style) },
-                                    label = { Text(style.label) },
+                                    label = {
+                                        Text(
+                                            if (unlocked) style.label else "${style.label} (${style.unlockXp} XP)"
+                                        )
+                                    },
                                     modifier = Modifier.testTag("accent_style_${style.name}")
                                 )
                             }
+                        }
+                        Text(
+                            text = "UI o'lchami",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            listOf(0.9f, 1.0f, 1.1f, 1.2f).forEach { scale ->
+                                FilterChip(
+                                    selected = kotlin.math.abs(settings.uiScale - scale) < 0.02f,
+                                    onClick = { onUiScaleChanged(scale) },
+                                    label = { Text("${scale}x") },
+                                    modifier = Modifier.testTag("ui_scale_chip_${(scale * 10).toInt()}")
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Shaxsiy fon rasmi (Wallpaper)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onPickWallpaper,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("pick_wallpaper_button")
+                            ) {
+                                Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (settings.wallpaperPath.isBlank()) "Rasm tanlash" else "Almashtirish")
+                            }
+                            if (settings.wallpaperPath.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = onClearWallpaper,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("clear_wallpaper_button")
+                                ) {
+                                    Text("Olib tashlash")
+                                }
+                            }
+                        }
+                        if (settings.wallpaperPath.isNotBlank()) {
+                            Text(
+                                text = "Fon xiraligi: ${(settings.wallpaperScrimAlpha * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Slider(
+                                value = settings.wallpaperScrimAlpha,
+                                onValueChange = onWallpaperScrimChanged,
+                                valueRange = 0.45f..0.96f
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onExportThemeJson,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("export_theme_json_button")
+                            ) {
+                                Text("Tema eksport")
+                            }
+                            OutlinedButton(
+                                onClick = { showImportThemeDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("import_theme_json_button")
+                            ) {
+                                Text("Tema import")
+                            }
+                        }
+                        if (showImportThemeDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showImportThemeDialog = false },
+                                title = { Text("Tema JSON import") },
+                                text = {
+                                    OutlinedTextField(
+                                        value = importThemeText,
+                                        onValueChange = { importThemeText = it },
+                                        placeholder = { Text("{\"theme\":\"DARK\",\"accentStyle\":\"TIDE\",\"uiScale\":1.0}") },
+                                        minLines = 3,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            onImportThemeJson(importThemeText)
+                                            importThemeText = ""
+                                            showImportThemeDialog = false
+                                        }
+                                    ) { Text("Qo'llash") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showImportThemeDialog = false }) { Text("Bekor") }
+                                }
+                            )
                         }
                     }
                 }
@@ -966,6 +1191,133 @@ fun SettingsSheet(
                             ) {
                                 Text("Saqlash")
                             }
+                        }
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Tune,
+                    title = "Hooks (Pre / Post Tool)",
+                    trailingValue = if (settings.hooksEnabled) "Yoqiq" else "O'chiq",
+                    expanded = expandedSection == "hooks",
+                    testTag = "settings_row_hooks",
+                    onClick = { toggleSection("hooks") }
+                )
+                AnimatedVisibility(visible = expandedSection == "hooks") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Shell hooklarni yoqish",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Har bir AI amali oldin/keyin agent_workspace/ ichida ishlaydi (max 5s)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = hooksEnabledDraft,
+                                onCheckedChange = { hooksEnabledDraft = it },
+                                modifier = Modifier.testTag("settings_hooks_switch")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = preHookDraft,
+                            onValueChange = { preHookDraft = it },
+                            label = { Text("Pre-Tool buyruq (ixtiyoriy)") },
+                            placeholder = { Text("echo pre-run") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = postHookDraft,
+                            onValueChange = { postHookDraft = it },
+                            label = { Text("Post-Tool buyruq (ixtiyoriy)") },
+                            placeholder = { Text("ls -la") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = { onSaveHooksConfig(hooksEnabledDraft, preHookDraft, postHookDraft) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("save_hooks_button")
+                        ) {
+                            Text("Hooklarni saqlash")
+                        }
+                    }
+                }
+
+                SettingsHairlineDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Shield,
+                    title = "Maxfiylik va Ma'lumotlar",
+                    trailingValue = if (settings.privacyLocalWorkspaceOnly) "Himoyalangan" else "Standart",
+                    expanded = expandedSection == "privacy",
+                    testTag = "settings_row_privacy",
+                    onClick = { toggleSection("privacy") }
+                )
+                AnimatedVisibility(visible = expandedSection == "privacy") {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Workspace fayllarini lokal saqlash",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Fayl mazmuni tashqi reklama/qidiruv xizmatlariga uzatilmaydi",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.privacyLocalWorkspaceOnly,
+                                onCheckedChange = { onSavePrivacyConfig(it, settings.privacyMaskLogs) },
+                                modifier = Modifier.testTag("privacy_local_workspace_switch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "API kalit va tokenlarni niqoblash",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Terminal/hook chiqishlarida maxfiy satrlarni yashirish",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.privacyMaskLogs,
+                                onCheckedChange = { onSavePrivacyConfig(settings.privacyLocalWorkspaceOnly, it) },
+                                modifier = Modifier.testTag("privacy_mask_logs_switch")
+                            )
                         }
                     }
                 }

@@ -1272,6 +1272,7 @@ class UltronToolExecutor(
                                     put("name", s.name)
                                     put("url", s.url)
                                     put("hasApiKey", s.apiKey.isNotBlank())
+                                    put("approved", s.approved)
                                 })
                             }
                         })
@@ -1295,6 +1296,7 @@ class UltronToolExecutor(
                         buildJsonObject {
                             put("success", res.success)
                             put("server", server.name)
+                            put("approved", server.approved)
                             put("message", res.message)
                             put("tools", buildJsonArray {
                                 res.tools.forEach { t ->
@@ -1320,6 +1322,14 @@ class UltronToolExecutor(
                         buildJsonObject {
                             put("success", false)
                             put("message", "Avval Connectors -> MCP Serverlar bo'limida server qo'shing.")
+                        }
+                    } else if (!server.approved) {
+                        success = false
+                        summary = "MCP server ruxsat kutmoqda: ${server.name}"
+                        buildJsonObject {
+                            put("success", false)
+                            put("needsApproval", true)
+                            put("message", "Xavfsizlik: '${server.name}' MCP serveri tasdiqlanmagan (Needs approval). Connectors -> MCP Serverlar bo'limida 'Ruxsat berish' tugmasini bosing.")
                         }
                     } else {
                         val res = McpClient.callTool(server, toolName, argsJson)

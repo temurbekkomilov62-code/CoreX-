@@ -98,6 +98,8 @@ fun ConnectorsSheet(
     onRemoveWebhook: (String) -> Unit,
     onAddMcpServer: (name: String, url: String, apiKey: String) -> Unit = { _, _, _ -> },
     onTestMcpServer: (McpServerConfig) -> Unit = {},
+    onToggleMcpApproved: (id: String, approved: Boolean) -> Unit = { _, _ -> },
+    onImportAgentsMcpJson: () -> Unit = {},
     onRemoveMcpServer: (String) -> Unit = {},
     onSaveInstagram: (token: String, userId: String, username: String) -> Unit = { _, _, _ -> },
     onVerifyInstagram: () -> Unit = {},
@@ -874,9 +876,24 @@ fun ConnectorsSheet(
                             }
                         }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onImportAgentsMcpJson,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("import_agents_mcp_json_button")
+                            ) {
+                                Text(".agents/mcp.json")
+                            }
+                        }
+
                         if (settings.mcpServers.isEmpty()) {
                             Text(
-                                text = "Istalgan Streamable HTTP MCP serverini ulang — CoreX undagi vositalarni avtomatik topadi va ishlatadi.",
+                                text = "Istalgan Streamable HTTP MCP serverini ulang — yangi serverlar xavfsizlik uchun 'Ruxsat kerak' holatida qo'shiladi.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -885,39 +902,88 @@ fun ConnectorsSheet(
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = if (!server.approved) {
+                                        BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+                                    } else {
+                                        null
+                                    },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = server.name,
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                                            )
-                                            Text(
-                                                text = server.url,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = server.name,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                                )
+                                                Text(
+                                                    text = server.url,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            IconButton(onClick = { onTestMcpServer(server) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.PlayArrow,
+                                                    contentDescription = "MCP vositalarini tekshirish",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            IconButton(onClick = { onRemoveMcpServer(server.id) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "MCP serverni o'chirish",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
                                         }
-                                        IconButton(onClick = { onTestMcpServer(server) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PlayArrow,
-                                                contentDescription = "MCP vositalarini tekshirish",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        IconButton(onClick = { onRemoveMcpServer(server.id) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "MCP serverni o'chirish",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (server.approved) {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.tertiaryContainer
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = if (server.approved) "Tasdiqlangan" else "Ruxsat kerak (Needs approval)",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = if (server.approved) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = { onToggleMcpApproved(server.id, !server.approved) },
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("mcp_approve_toggle_${server.name}")
+                                            ) {
+                                                Text(
+                                                    text = if (server.approved) "Bekor qilish" else "Ruxsat berish",
+                                                    color = if (server.approved) {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -992,6 +1058,27 @@ fun ConnectorsSheet(
                                 .fillMaxWidth()
                                 .testTag("opencode_endpoint_input")
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TextButton(
+                                onClick = { ocEndpoint = "http://localhost:8787/v1" },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("preset_freebuff2api_button")
+                            ) {
+                                Text("Freebuff2API proxy")
+                            }
+                            TextButton(
+                                onClick = { ocEndpoint = "http://localhost:4096" },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("preset_opencode_local_button")
+                            ) {
+                                Text("OpenCode lokal")
+                            }
+                        }
                         OutlinedTextField(
                             value = ocApiKey,
                             onValueChange = { ocApiKey = it },
